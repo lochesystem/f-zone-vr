@@ -68,6 +68,7 @@ export function FZoneGame(){
   const displaySpeed=race.displaySpeed,nearestOpponents=race.opponents.filter(opponent=>!opponent.eliminated).sort((a,b)=>Math.abs(a.delta)-Math.abs(b.delta)).slice(0,3);
   return <main className="fz-shell">
     <canvas ref={canvasRef} className="fz-canvas" aria-label="F-Zone VR, corrida antigravidade futurista"/><div className="fz-grain"/><div className={`boost-fx ${race.boosting?"active":""}`} aria-hidden="true"/><div key={race.impactPulse} className={`fz-vignette ${race.impactPulse?"hit":""}`}/>
+    {!race.vrActive&&race.countdown&&<div className="screen-countdown" role="status" aria-label={`Largada ${race.countdown}`}>{race.countdown}</div>}
     {race.phase!=="menu"&&<section className="race-hud" aria-live="polite">
       <div className="race-top"><div><div className="race-brand"><i/> F-Zone VR</div><div className="race-sector">Circuito 01 · {race.sector}</div></div><div className="race-standing"><div className="race-position">Posição<strong>{race.position}<span>/{race.racers}</span></strong></div><div className="opponent-radar">{nearestOpponents.map(opponent=><div key={`${opponent.color}-${opponent.place}`}><i style={{background:opponent.color}}/><b>P{opponent.place}</b><span>{opponent.delta>=0?"+":"−"}{Math.round(Math.abs(opponent.delta))}m · {opponent.lives}V</span></div>)}</div></div></div>
       <button className={`map-toggle ${race.minimapVisible?"active":""}`} onClick={toggleMap} aria-pressed={race.minimapVisible}>M · Mapa</button>

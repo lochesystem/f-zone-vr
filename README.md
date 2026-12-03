@@ -120,3 +120,7 @@ Todo merge em `main` executa `.github/workflows/pages.yml` e atualiza o GitHub P
 Direção com ângulo relativo ao traçado, inércia e contravolante; resistência reduz perda de velocidade e deslocamento em colisões. Rivais também podem perder vidas por queda. Tiros VR verificam o segmento percorrido entre quadros. Menus VR usam áreas clicáveis compatíveis com os cartões visuais, incluindo as cinco pistas e opções de mão dominante.
 
 Referências para os novos modelos: [cinco naves em três vistas](assets/concepts/ships-v1/README.md). Astra V9 e Pulse Wraith já usam GLBs; as demais continuam procedurais até a importação.
+
+## Jogar sem headset
+
+Escolha **Jogar na tela** para usar a câmera externa de perseguição: nave completa, visão da pista à frente e campo de visão gradual com velocidade/nitro. Teclado e gamepad continuam disponíveis. O modo VR mantém o cockpit e o rastreamento de cabeça/controles; entrar ou sair do VR troca automaticamente a câmera.
