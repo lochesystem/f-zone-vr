@@ -15,3 +15,7 @@ Use case: stylized-concept. Asset type: production-ready seamless 360 degree equ
 ## Validação
 
 Testes verificam formato, proporção e orçamento de tamanho do asset, alinhamento do azimute solar e independência do céu em relação à orientação da câmera. Capturas reais revisam largada, subida, descida, panorama, emenda e direção do sol. Desempenho e conforto físicos no Meta Quest ainda dependem de teste no aparelho.
+
+## Correção da câmera WebXR
+
+O callback do céu deve ler a translação de `camera.matrixWorld` sem chamar `getWorldPosition()` ou atualizar a câmera. As câmeras de cada olho fornecidas pelo Three.js não têm pai; recalcular suas matrizes no callback elimina a transformação do veículo/origem XR e coloca a visão novamente perto do chão físico. O teste de regressão reproduz as matrizes locais e globais distintas dos dois olhos, no menu e no cockpit, sentado e em pé.

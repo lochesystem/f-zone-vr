@@ -112,7 +112,10 @@ export function createDuskSky(loadPanorama=typeof document!=="undefined"){
   skyGeometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
   const sky=new THREE.Mesh(skyGeometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,depthWrite:false,fog:false}));sky.name="Orbital Dusk panorama";sky.renderOrder=-10;
   const skyPosition=new THREE.Vector3();
-  sky.onBeforeRender=(_renderer,_scene,camera)=>{camera.getWorldPosition(skyPosition);sky.position.copy(skyPosition);sky.updateMatrixWorld();};
+  // XR eye cameras are parentless, with a renderer-owned world matrix that
+  // already includes the vehicle and floor-origin calibration. getWorldPosition()
+  // would recompute that matrix from the raw headset pose and erase the offset.
+  sky.onBeforeRender=(_renderer,_scene,camera)=>{skyPosition.setFromMatrixPosition(camera.matrixWorld);sky.position.copy(skyPosition);sky.updateMatrixWorld();};
 
 
   sky.rotation.y=Math.atan2(-DUSK_SUN_DIRECTION.z,DUSK_SUN_DIRECTION.x);
