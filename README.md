@@ -124,3 +124,7 @@ Referências para os novos modelos: [cinco naves em três vistas](assets/concept
 ## Jogar sem headset
 
 Escolha **Jogar na tela** para usar a câmera externa de perseguição: nave completa, visão da pista à frente e campo de visão gradual com velocidade/nitro. Teclado e gamepad continuam disponíveis. O modo VR mantém o cockpit e o rastreamento de cabeça/controles; entrar ou sair do VR troca automaticamente a câmera.
+
+## Prévia visual Orbital Dusk — Helix Verge
+
+O trecho entre 9,5% e 16,5% da volta, na subida antes do primeiro salto, demonstra laterais metálicas com espessura, juntas de expansão, filetes ciano e pilares. A Helix recebe céu de pôr do sol e uma camada de prédios distantes. As novas peças são decorativas: curva, saltos, áreas de energia e regras de colisão permanecem iguais. Prédios e pilares usam geometria instanciada; testes verificam afastamento de outros trechos do circuito. Aparência e desempenho ainda precisam de avaliação no Quest antes de expandir o acabamento.

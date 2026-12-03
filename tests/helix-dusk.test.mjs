@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {createDuskSection,createDuskCity,clearsRoad,DUSK_SECTION} from '../app/game/helix-dusk.ts';
+import {getTrackLayout,isGap} from '../app/game/track-data.ts';
+const layout=getTrackLayout('helix-verge');
+const curve=new THREE.CatmullRomCurve3(layout.points.map(p=>new THREE.Vector3(...p).multiplyScalar(layout.scale)),true,'centripetal');
+function frame(p){const center=curve.getPointAt(p),forward=curve.getTangentAt(p),right=forward.clone().cross(new THREE.Vector3(0,1,0)).normalize(),up=right.clone().cross(forward).normalize();return {center,right,up,quaternion:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,up,forward.negate()))};}
+test('demonstration remains before the first jump and does not mutate the route',()=>{
+ const before=JSON.stringify(layout),root=createDuskSection(curve,layout,frame);
+ assert.equal(JSON.stringify(layout),before);
+ for(let i=0;i<=100;i++)assert.equal(isGap(DUSK_SECTION[0]+(DUSK_SECTION[1]-DUSK_SECTION[0])*i/100,layout),false);
+ assert.ok(root.getObjectByName('Safe structural piers').count>0);
+ root.traverse(o=>{if(o.geometry)for(const value of o.geometry.getAttribute('position').array)assert.ok(Number.isFinite(value));});
+});
+test('buildings and support columns avoid other road decks, including crossings',()=>{
+ assert.equal(clearsRoad(curve,curve.getPointAt(.3),new THREE.Vector3(10,20,10)),false);
+ const scenery=createDuskCity(curve),section=createDuskSection(curve,layout,frame),m=new THREE.Matrix4(),position=new THREE.Vector3(),q=new THREE.Quaternion(),scale=new THREE.Vector3();
+ for(const [root,name,padding] of [[scenery,'Batched dusk towers',7],[section,'Safe structural piers',.6]]){
+  const mesh=root.getObjectByName(name);assert.ok(mesh.count>0);
+  for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,m);m.decompose(position,q,scale);assert.ok(clearsRoad(curve,position,scale.clone().multiplyScalar(.5),padding,mesh.userData.progress?.[i]));}
+ }
+ assert.ok(scenery.children.length<8,'skyline must be batched for VR');
+});
