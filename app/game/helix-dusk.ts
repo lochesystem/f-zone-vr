@@ -87,14 +87,33 @@ export function createDuskSection(curve:THREE.CatmullRomCurve3,layout:TrackLayou
   return root;
 }
 
+export const CITY_GROUND_Y=-18.1;
+function cityGroundTexture(){
+  const size=256,data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const i=(y*size+x)*4,road=x<20||x>235||y<20||y>235,curb=!road&&(x<26||x>229||y<26||y>229),noise=(x*37+y*61)%9;
+    const rgb=road?[38+noise,46+noise,52+noise]:curb?[129,135,132]:[81+noise,91+noise,95+noise];
+    if(((x<2||x>253)&&y%48<20)||((y<2||y>253)&&x%48<20)){rgb[0]=185;rgb[1]=157;rgb[2]=100;}
+    data[i]=rgb[0];data[i+1]=rgb[1];data[i+2]=rgb[2];data[i+3]=255;
+  }
+  const texture=new THREE.DataTexture(data,size,size);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(60,60);texture.generateMipmaps=true;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;texture.anisotropy=4;texture.userData.helixOwned=true;texture.needsUpdate=true;return texture;
+}
+
 export function createDuskCity(curve:THREE.CatmullRomCurve3){
   const root=new THREE.Group();root.name="Orbital Dusk · skyline";
-  const buildings:THREE.Matrix4[]=[],crowns:THREE.Matrix4[]=[],spires:THREE.Matrix4[]=[];
+  const buildings:THREE.Matrix4[]=[],crowns:THREE.Matrix4[]=[],spires:THREE.Matrix4[]=[],foundations:THREE.Matrix4[]=[],sidewalks:THREE.Matrix4[]=[],contacts:THREE.Matrix4[]=[];
+  const occupied=new Set<string>();
   for(let i=0;i<130;i++){
     const angle=i*2.399963,radius=520+(i%13)*28,height=110+(i*37%240),width=16+i%5*5;
-    const center=new THREE.Vector3(Math.cos(angle)*radius,height/2-18,Math.sin(angle)*radius),half=new THREE.Vector3(width/2,height/2,width/2);
+    const x=Math.floor(Math.cos(angle)*radius/80)*80+40,z=Math.floor(Math.sin(angle)*radius/80)*80+40,key=`${x},${z}`;if(occupied.has(key))continue;occupied.add(key);
+    const center=new THREE.Vector3(x,height/2-18,z),half=new THREE.Vector3(width/2,height/2,width/2);
     if(!clearsRoad(curve,center,half))continue;
     buildings.push(new THREE.Matrix4().compose(center,new THREE.Quaternion(),half.clone().multiplyScalar(2)));
+    const base=center.clone().setY(CITY_GROUND_Y+3);
+    foundations.push(new THREE.Matrix4().compose(base,new THREE.Quaternion(),new THREE.Vector3(width+8,6,width+8)));
+    sidewalks.push(new THREE.Matrix4().compose(base.clone().setY(CITY_GROUND_Y+.4),new THREE.Quaternion(),new THREE.Vector3(width+18,.8,width+18)));
+    contacts.push(new THREE.Matrix4().compose(base.clone().setY(CITY_GROUND_Y+.015),new THREE.Quaternion(),new THREE.Vector3(width+24,.02,width+24)));
+
     crowns.push(new THREE.Matrix4().compose(center.clone().setY(height-18),new THREE.Quaternion(),new THREE.Vector3(width+1,.6,width+1)));
     if(i%3===0){
       const capHeight=height*.18;
@@ -105,6 +124,9 @@ export function createDuskCity(curve:THREE.CatmullRomCurve3){
   root.add(instances("Batched dusk towers",new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xa7b2b8,map:surfaceTexture(true),metalness:.25,roughness:.7}),buildings));
   root.add(instances("Warm skyline crowns",new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xeeb775}),crowns));
   root.add(instances("Skyline spires",new THREE.CylinderGeometry(.12,.65,1,5),new THREE.MeshStandardMaterial({color:0xa6b2bc,metalness:.45,roughness:.6}),spires));
+  root.add(instances("Grounded tower podiums",new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x62747d,roughness:.85}),foundations));
+  root.add(instances("Tower sidewalks",new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x9c9c90,roughness:1}),sidewalks));
+  root.add(instances("Tower contact footprints",new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0x26343b}),contacts));
   // Opaque sky dome: no per-frame textures, transparency layers or expensive post-processing.
   const skyGeometry=new THREE.SphereGeometry(900,32,16),colors:number[]=[];
   const positions=skyGeometry.getAttribute("position"),top=new THREE.Color(0x396579),horizon=new THREE.Color(0xffc490),bottom=new THREE.Color(0x465868);
@@ -116,7 +138,7 @@ export function createDuskCity(curve:THREE.CatmullRomCurve3){
   const skyPosition=new THREE.Vector3();
   sky.onBeforeRender=(_renderer,_scene,camera)=>{camera.getWorldPosition(skyPosition);sky.position.copy(skyPosition);sky.updateMatrixWorld();};
   root.add(sky);
-  const ground=new THREE.Mesh(new THREE.CircleGeometry(2400,64),new THREE.MeshStandardMaterial({color:0x485560,roughness:1,metalness:0}));ground.rotation.x=-Math.PI/2;ground.position.y=-18.1;ground.name="Continuous city ground";root.add(ground);
+  const ground=new THREE.Mesh(new THREE.CircleGeometry(2400,64),new THREE.MeshStandardMaterial({color:0xffffff,map:cityGroundTexture(),roughness:1,metalness:0}));ground.rotation.x=-Math.PI/2;ground.position.y=CITY_GROUND_Y;ground.name="Continuous city ground";root.add(ground);
   const sun=new THREE.Mesh(new THREE.SphereGeometry(52,16,12),new THREE.MeshBasicMaterial({color:0xffdca0}));sun.position.set(-720,90,-730);sun.name="Distant setting sun";root.add(sun);
   return root;
 }
