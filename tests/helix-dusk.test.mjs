@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createDuskSection,createDuskCity,clearsRoad,DUSK_SECTION} from '../app/game/helix-dusk.ts';
+import {createDuskSection,createDuskCity,createDuskRoadMaterial,clearsRoad,DUSK_SECTION} from '../app/game/helix-dusk.ts';
 import {getTrackLayout,isGap} from '../app/game/track-data.ts';
 const layout=getTrackLayout('helix-verge');
 const curve=new THREE.CatmullRomCurve3(layout.points.map(p=>new THREE.Vector3(...p).multiplyScalar(layout.scale)),true,'centripetal');
 function frame(p){const center=curve.getPointAt(p),forward=curve.getTangentAt(p),right=forward.clone().cross(new THREE.Vector3(0,1,0)).normalize(),up=right.clone().cross(forward).normalize();return {center,right,up,quaternion:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,up,forward.negate()))};}
-test('demonstration remains before the first jump and does not mutate the route',()=>{
+test('reference viewing sector precedes the first jump and the finish does not mutate the route',()=>{
  const before=JSON.stringify(layout),root=createDuskSection(curve,layout,frame);
  assert.equal(JSON.stringify(layout),before);
  for(let i=0;i<=100;i++)assert.equal(isGap(DUSK_SECTION[0]+(DUSK_SECTION[1]-DUSK_SECTION[0])*i/100,layout),false);
@@ -21,4 +21,11 @@ test('buildings and support columns avoid other road decks, including crossings'
   for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,m);m.decompose(position,q,scale);assert.ok(clearsRoad(curve,position,scale.clone().multiplyScalar(.5),padding,mesh.userData.progress?.[i]));}
  }
  assert.ok(scenery.children.length<8,'skyline must be batched for VR');
+});
+
+test('expanded fascia leaves both jumps open and road texture stays small and mipmapped',()=>{
+ const root=createDuskSection(curve,layout,frame);root.updateMatrixWorld(true);
+ const hull=root.getObjectByName('Segmented titanium fascia');
+ for(const [start,end] of layout.gaps){const f=frame((start+end)/2);const ray=new THREE.Raycaster(f.center.clone().addScaledVector(f.up,5),f.up.clone().negate(),0,15);assert.equal(ray.intersectObject(hull).length,0);}
+ const material=createDuskRoadMaterial();assert.equal(material.map.image.width,256);assert.equal(material.map.image.height,512);assert.equal(material.map.generateMipmaps,true);assert.equal(material.map.userData.helixOwned,true);material.map.dispose();material.dispose();
 });
