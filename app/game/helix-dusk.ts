@@ -99,6 +99,55 @@ function cityGroundTexture(){
   const texture=new THREE.DataTexture(data,size,size);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(60,60);texture.generateMipmaps=true;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;texture.anisotropy=4;texture.userData.helixOwned=true;texture.needsUpdate=true;return texture;
 }
 
+export const DUSK_SUN_DIRECTION=new THREE.Vector3(-1,.12,-.9).normalize();
+export const DUSK_PANORAMA_PATH="textures/helix-orbital-dusk-v1.jpg";
+/** One camera-centred sphere for both flat rendering and the XR stereo camera. */
+export function createDuskSky(loadPanorama=typeof document!=="undefined"){
+
+  const skyGeometry=new THREE.SphereGeometry(900,32,16),colors:number[]=[];
+  const positions=skyGeometry.getAttribute("position"),top=new THREE.Color(0x396579),horizon=new THREE.Color(0xffc490),bottom=new THREE.Color(0x465868);
+  for(let i=0;i<positions.count;i++){
+    const y=positions.getY(i)/900,color=y>=0?horizon.clone().lerp(top,Math.min(1,y*2.5)):horizon.clone().lerp(bottom,Math.min(1,-y*4));colors.push(color.r,color.g,color.b);
+  }
+  skyGeometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  const sky=new THREE.Mesh(skyGeometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,depthWrite:false,fog:false}));sky.name="Orbital Dusk panorama";sky.renderOrder=-10;
+  const skyPosition=new THREE.Vector3();
+  sky.onBeforeRender=(_renderer,_scene,camera)=>{camera.getWorldPosition(skyPosition);sky.position.copy(skyPosition);sky.updateMatrixWorld();};
+
+
+  sky.rotation.y=Math.atan2(-DUSK_SUN_DIRECTION.z,DUSK_SUN_DIRECTION.x);
+  const material=sky.material;material.toneMapped=false;
+  let disposed=false;material.addEventListener("dispose",()=>{disposed=true;});
+  if(loadPanorama){
+    const texture=new THREE.TextureLoader().load(new URL(DUSK_PANORAMA_PATH,document.baseURI).href,loaded=>{
+      if(disposed){loaded.dispose();return;}
+      loaded.colorSpace=THREE.SRGBColorSpace;loaded.wrapS=THREE.RepeatWrapping;loaded.wrapT=THREE.ClampToEdgeWrapping;
+      loaded.generateMipmaps=true;loaded.minFilter=THREE.LinearMipmapLinearFilter;loaded.magFilter=THREE.LinearFilter;
+      material.map=loaded;material.vertexColors=false;material.needsUpdate=true;sky.userData.panoramaLoaded=true;
+    },undefined,()=>{sky.userData.panoramaFailed=true;});
+    texture.userData.helixOwned=true;
+  }
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+#ifdef USE_MAP
+
+      vec2 skyUV=vec2(vMapUv.x,clamp(vMapUv.y-.04,0.001,0.999));
+      vec4 skyColor=texture2D(map,skyUV);
+      float seamDistance=min(skyUV.x,1.0-skyUV.x);
+      if(seamDistance<.035){
+        vec4 seamColor=.5*(texture2D(map,vec2(.001,skyUV.y))+texture2D(map,vec2(.999,skyUV.y)));
+        skyColor=mix(seamColor,skyColor,smoothstep(0.0,.035,seamDistance));
+      }
+      float poleDistance=min(vMapUv.y,1.0-vMapUv.y);
+      if(poleDistance<.025)skyColor=mix(texture2D(map,vec2(.5,skyUV.y)),skyColor,smoothstep(0.0,.025,poleDistance));
+      diffuseColor*=skyColor;
+#endif
+`);
+  };
+  material.customProgramCacheKey=()=>"helix-panorama-v1";
+  return sky;
+}
+
 export function createDuskCity(curve:THREE.CatmullRomCurve3){
   const root=new THREE.Group();root.name="Orbital Dusk · skyline";
   const buildings:THREE.Matrix4[]=[],crowns:THREE.Matrix4[]=[],spires:THREE.Matrix4[]=[],foundations:THREE.Matrix4[]=[],sidewalks:THREE.Matrix4[]=[],contacts:THREE.Matrix4[]=[];
@@ -127,18 +176,7 @@ export function createDuskCity(curve:THREE.CatmullRomCurve3){
   root.add(instances("Grounded tower podiums",new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x62747d,roughness:.85}),foundations));
   root.add(instances("Tower sidewalks",new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x9c9c90,roughness:1}),sidewalks));
   root.add(instances("Tower contact footprints",new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0x26343b}),contacts));
-  // Opaque sky dome: no per-frame textures, transparency layers or expensive post-processing.
-  const skyGeometry=new THREE.SphereGeometry(900,32,16),colors:number[]=[];
-  const positions=skyGeometry.getAttribute("position"),top=new THREE.Color(0x396579),horizon=new THREE.Color(0xffc490),bottom=new THREE.Color(0x465868);
-  for(let i=0;i<positions.count;i++){
-    const y=positions.getY(i)/900,color=y>=0?horizon.clone().lerp(top,Math.min(1,y*2.5)):horizon.clone().lerp(bottom,Math.min(1,-y*4));colors.push(color.r,color.g,color.b);
-  }
-  skyGeometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
-  const sky=new THREE.Mesh(skyGeometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,depthWrite:false,fog:false}));sky.name="Dusk gradient sky";sky.renderOrder=-10;
-  const skyPosition=new THREE.Vector3();
-  sky.onBeforeRender=(_renderer,_scene,camera)=>{camera.getWorldPosition(skyPosition);sky.position.copy(skyPosition);sky.updateMatrixWorld();};
-  root.add(sky);
+  root.add(createDuskSky());
   const ground=new THREE.Mesh(new THREE.CircleGeometry(2400,64),new THREE.MeshStandardMaterial({color:0xffffff,map:cityGroundTexture(),roughness:1,metalness:0}));ground.rotation.x=-Math.PI/2;ground.position.y=CITY_GROUND_Y;ground.name="Continuous city ground";root.add(ground);
-  const sun=new THREE.Mesh(new THREE.SphereGeometry(52,16,12),new THREE.MeshBasicMaterial({color:0xffdca0}));sun.position.set(-720,90,-730);sun.name="Distant setting sun";root.add(sun);
   return root;
 }
