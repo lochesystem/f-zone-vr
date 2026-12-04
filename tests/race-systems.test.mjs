@@ -3,11 +3,11 @@ import test from 'node:test';
 import {menuCardLayout,menuHit,sweptHit,steerShip,collisionRetention} from '../app/game/race-systems.ts';
 
 test('laser selects every visible VR option including handedness and back',()=>{
-  for(const [step,count] of [['options',6],['ship',5],['track',5],['pause',5]]){
+  for(const [step,count] of [['options',7],['ship',5],['track',5],['pause',5]]){
     const box=menuCardLayout(step,count);
     for(let i=0;i<count;i++){
       const y=box.top+i*(box.height+box.gap);
-      assert.ok(y+box.height<=720,`${step} ${i} outside canvas`);
+      assert.ok(y+box.height<=(step==='options'?650:720),`${step} ${i} outside canvas`);
       assert.equal(menuHit(step,count,box.x+20,y+box.height/2),i);
       assert.equal(menuHit(step,count,box.x+20,y+box.height+2),null);
     }

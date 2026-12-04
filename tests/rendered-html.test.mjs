@@ -39,8 +39,9 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(engine, /vrChecked=true/);
   assert.match(engine, /vrApiAvailable=Boolean\(xr\)/);
   assert.match(engine, /globalThis\.isSecureContext/);
-  assert.match(engine, /setFoveation\(\.9\)/);
-  assert.match(engine, /setFramebufferScaleFactor\(\.78\)/);
+  assert.match(engine, /vrQuality\.onSessionStart\(\)/);
+  assert.match(engine, /vrQuality\.prepareSession\(\)/);
+  assert.match(engine, /antialias:true/);
   assert.match(engine, /TOTAL_LAPS=4/);
   assert.match(engine, /TRACK_WIDTH=48/);
   assert.match(engine, /SAMPLES=480/);

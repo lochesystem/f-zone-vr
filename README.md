@@ -132,3 +132,17 @@ O trecho entre 9,5% e 16,5% da volta, na subida antes do primeiro salto, demonst
 ### Refinamento visual da Helix
 
 O acabamento foi ampliado ao circuito, respeitando os dois saltos: painelização do piso com textura procedural pequena, marcações direcionais, filetes nas bordas e laterais estruturais. O horizonte agora tem fachadas com janelas, torres escalonadas e antenas. Capturas comparáveis pela câmera de corrida e por uma vista geral foram usadas para revisar o resultado. O rastreamento VR e as regras de pilotagem não foram alterados; desempenho físico no Quest ainda requer avaliação.
+
+## Nitidez no Meta Quest
+
+O antialiasing fica ativo também no Quest. Em **Opções → Nitidez no VR**, há três perfis salvos no dispositivo:
+
+| Perfil | Escala da resolução XR recomendada | Foveação |
+| --- | --- | --- |
+| Desempenho | 0,90 | 0,55 |
+| Equilibrado (padrão) | 1,00 | 0,25 |
+| Mais nítido | 1,15 | 0,10 |
+
+A versão anterior usava escala 0,78, foveação 0,90 e desativava o antialiasing no Quest. A nova configuração prioriza nitidez e redução de serrilhado, com custo de renderização maior. Se houver perda de fluidez, selecione Desempenho. A foveação pode mudar durante a sessão; a resolução só entra em vigor ao sair e entrar novamente no VR. O menu mostra “reentrar” quando existe alteração de resolução pendente. Essas configurações não mudam a calibração de altura nem as matrizes das câmeras dos olhos.
+
+O Three.js usa quatro amostras MSAA no caminho XR Projection Layers quando o contexto fornece antialiasing; no caminho XRWebGLLayer a solicitação é repassada ao runtime. A disponibilidade efetiva depende do navegador/headset. Testes verificam persistência, troca de perfil, resolução adiada até nova sessão e áreas clicáveis do menu. A nitidez percebida e a taxa de quadros precisam de avaliação física no Quest.
