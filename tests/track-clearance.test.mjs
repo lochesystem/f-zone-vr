@@ -150,5 +150,5 @@ test("seleção de pistas usa o mesmo traçado em miniaturas 3D",async()=>{
   assert.match(preview,/content\.position\.copy\(center\)\.multiplyScalar\(-scale\)/);
   assert.match(ui,/TrackTurntablePreview/);
   assert.match(engine,/refreshVrTrackPreview/);
-  assert.match(engine,/TRAÇADO 3D REAL À DIREITA/);
+  assert.match(engine,/this\.refreshVrTrackPreview\(\)/);
 });

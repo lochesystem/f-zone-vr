@@ -17,7 +17,7 @@ test("renderiza a apresentação do F-Zone VR", async () => {
   assert.match(html, /F-Zone/);
   assert.match(html, /Entrar em VR/);
   assert.match(html, /Jogar na tela/);
-  assert.match(html, /Preparando o acesso imersivo|permanecem dentro do espaço imersivo/);
+  assert.match(html, /Preparando o acesso imersivo|Tela ou Meta Quest Browser/);
   assert.match(html, /https:\/\/lochesystem\.github\.io\/f-zone-vr\/og\.png/);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
 });
@@ -126,8 +126,8 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(engine, /const skySun=/);
   assert.match(engine, /const cloudGeometry=/);
   assert.match(engine, /drawSpeedPanel/);
-  assert.match(engine, /fillText\("POSIÇÃO",42,96\)/);
-  assert.match(engine, /fillText\("VOLTA",126,96\)/);
+  assert.match(engine, /drawAstraInstruments\(context/);
+  assert.match(engine, /weaponNames\[slot.weapon\]/);
   assert.match(engine, /this\.activeRivals\(\)\.length\+1/);
   assert.match(engine, /enterVRLobby/);
   assert.match(engine, /openVrMenu\("results"\)/);
@@ -183,10 +183,10 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(mechanics, /displaySpeedCap:600/);
   assert.match(ui, /Entrar em VR/);
   assert.match(ui, /engine\.enterVRLobby\(\)/);
-  assert.match(ui, /permanecem dentro do espaço imersivo/);
+  assert.match(ui, /Categorias de opções/);
   assert.match(ui, /engine\.enterVR\(\)\.catch/);
   assert.match(ui, /race\.displaySpeed/);
-  assert.match(ui, /opponent-radar/);
+  assert.match(ui, /Instrumentos de corrida/);
   assert.match(ui, /Efeito do nitro/);
   assert.match(engine, /nitroBlur\.apply\(this\.nitroStrength,this\.nitroLevel\)/);
   assert.match(ui, /Volume geral/);

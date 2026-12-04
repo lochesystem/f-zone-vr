@@ -154,3 +154,12 @@ Em **Opções → Efeito do nitro**, escolha **Desligado**, **Leve** (padrão) o
 Na tela, o nitro aplica blur radial progressivo nas bordas, preservando o centro, a nave e o HUD. Leve usa deslocamento radial máximo de 0,012 e cinco amostras; Médio usa 0,024 e sete. O efeito acompanha a ativação e desaparece suavemente ao soltar o nitro, sem acumular imagens de frames anteriores.
 
 No VR, o blur de tela fica desativado: vinte rastros periféricos translúcidos em uma malha instanciada indicam a aceleração sem desfocar a visão central nem alterar as câmeras dos olhos. Os rastros respeitam a profundidade do cockpit. A validação automatizada e a renderização monocular não substituem o teste de conforto e desempenho no Quest.
+
+
+### Interface de competição
+
+A interface usa superfícies de grafite, branco quente e vermelho alaranjado para seleção. Os menus de início, modos, naves, circuitos, pausa, opções e resultados compartilham essa hierarquia. Naves e circuitos continuam usando seus modelos e traçados reais.
+
+Na corrida em tela, posição e volta ocupam os cantos superiores; velocidade e nitro ficam no canto inferior direito, minimapa à esquerda e armas/vidas embaixo. O HUD de tela não é desenhado enquanto uma sessão VR está ativa. As opções têm categorias Áudio, Vídeo e Controles, navegação por teclado e fechamento com Escape.
+
+No Quest, os instrumentos permanecem nos mesmos suportes físicos. As texturas de painel e mapa usam números maiores e menos linhas finas; os menus imersivos usam o mesmo contraste, com desenho e seleção derivados de `menuCardLayout`. A revisão em primeira pessoa é monocular e não substitui a validação de conforto, leitura estéreo e desempenho no headset.

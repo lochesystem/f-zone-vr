@@ -3,7 +3,7 @@ export function menuCardLayout(step: string, count: number) {
   const preview = step === 'ship' || step === 'track';
   const compact = !preview && count > 5;
   return { x: 64, width: preview ? 500 : Math.min(820, count <= 3 ? 760 : 700),
-    height: step === 'ship' ? 68 : step === 'track' ? 76 : compact ? (count>7?42:count>6?46:56) : count > 4 ? 70 : 84,
+    height: step === 'ship' ? 68 : step === 'track' ? 68 : compact ? (count>7?42:count>6?46:56) : count > 4 ? 70 : 84,
     top: compact ? 230 : 250, gap: compact ? (count>6?8:10) : 14 };
 }
 export function menuHit(step: string, count: number, x: number, y: number) {
