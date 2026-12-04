@@ -124,7 +124,7 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.doesNotMatch(engine, /const centerScreen=/);
   assert.match(engine, /emberPositions/);
   assert.match(engine, /const skySun=/);
-  assert.match(engine, /const cloudGeometry=/);
+  assert.match(engine, /createCircuitSky\(id\)/);
   assert.match(engine, /drawSpeedPanel/);
   assert.match(engine, /drawAstraInstruments\(context/);
   assert.match(engine, /weaponNames\[slot.weapon\]/);

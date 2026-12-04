@@ -180,3 +180,10 @@ O centro do volante é preservado mesmo ao mover as mãos além do limite visual
 
 
 O conjunto da nave e do cockpit fica 10 cm mais alto em relação ao piloto para melhorar o alcance do volante. Volante, instrumentos, casco e canhões compartilham esse deslocamento, assim como a referência neutra de encaixe. A câmera, a altura da cabeça e a origem de rastreamento VR permanecem nas mesmas posições.
+
+
+### Cenários dos demais circuitos
+
+Rift Ascent recebeu um panorama frio, relevo nevado e observatórios; Solar Foundry, arquitetura industrial com fundações e equipamentos; Magma Crown, relevo basáltico, lava com crostas e plataformas apoiadas; Cloudline Metro, fachadas e bases metropolitanas sob um céu em camadas. As quatro pistas usam piso texturizado, juntas de expansão, laterais estruturais e pilares com verificação de afastamento de outros trechos.
+
+Os traçados, saltos, bordas abertas, zonas de recarga e loop vertical mantêm seus dados originais. As texturas são pequenas e geradas localmente com mipmaps; objetos opacos estáticos são agrupados, mantendo transparências e o céu separados. O céu acompanha a posição dos olhos sem alterar matrizes de câmera. A revisão visual inclui dois pontos da corrida por pista, visão de perseguição, primeira pessoa monocular e vista geral; ainda é necessário testar a fluidez no Quest físico.
