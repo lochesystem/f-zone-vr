@@ -146,3 +146,11 @@ O antialiasing fica ativo também no Quest. Em **Opções → Nitidez no VR**, h
 A versão anterior usava escala 0,78, foveação 0,90 e desativava o antialiasing no Quest. A nova configuração prioriza nitidez e redução de serrilhado, com custo de renderização maior. Se houver perda de fluidez, selecione Desempenho. A foveação pode mudar durante a sessão; a resolução só entra em vigor ao sair e entrar novamente no VR. O menu mostra “reentrar” quando existe alteração de resolução pendente. Essas configurações não mudam a calibração de altura nem as matrizes das câmeras dos olhos.
 
 O Three.js usa quatro amostras MSAA no caminho XR Projection Layers quando o contexto fornece antialiasing; no caminho XRWebGLLayer a solicitação é repassada ao runtime. A disponibilidade efetiva depende do navegador/headset. Testes verificam persistência, troca de perfil, resolução adiada até nova sessão e áreas clicáveis do menu. A nitidez percebida e a taxa de quadros precisam de avaliação física no Quest.
+
+### Efeito do nitro
+
+Em **Opções → Efeito do nitro**, escolha **Desligado**, **Leve** (padrão) ou **Médio**. A preferência é salva no dispositivo e aplicada imediatamente, também pelo menu VR.
+
+Na tela, o nitro aplica blur radial progressivo nas bordas, preservando o centro, a nave e o HUD. Leve usa deslocamento radial máximo de 0,012 e cinco amostras; Médio usa 0,024 e sete. O efeito acompanha a ativação e desaparece suavemente ao soltar o nitro, sem acumular imagens de frames anteriores.
+
+No VR, o blur de tela fica desativado: vinte rastros periféricos translúcidos em uma malha instanciada indicam a aceleração sem desfocar a visão central nem alterar as câmeras dos olhos. Os rastros respeitam a profundidade do cockpit. A validação automatizada e a renderização monocular não substituem o teste de conforto e desempenho no Quest.

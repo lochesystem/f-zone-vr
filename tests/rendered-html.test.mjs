@@ -187,7 +187,8 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(ui, /engine\.enterVR\(\)\.catch/);
   assert.match(ui, /race\.displaySpeed/);
   assert.match(ui, /opponent-radar/);
-  assert.match(ui, /boost-fx/);
+  assert.match(ui, /Efeito do nitro/);
+  assert.match(engine, /nitroBlur\.apply\(this\.nitroStrength,this\.nitroLevel\)/);
   assert.match(ui, /Volume geral/);
   assert.match(ui, /Efeitos e motor/);
   assert.match(ui, /saveAudioSettings/);
