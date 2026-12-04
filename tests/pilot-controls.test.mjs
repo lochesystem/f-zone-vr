@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {WheelGrip,WHEEL_POSE,shipCannonPose,createPilotGlove,createPilotWheel,createShipCannons,setPilotGloveHandedness,mountPilotGlove,wheelInputFrame} from '../app/game/pilot-controls.ts';
+import {PILOT_CABIN_LIFT,WheelGrip,WHEEL_POSE,shipCannonPose,createPilotGlove,createPilotWheel,createShipCannons,setPilotGloveHandedness,mountPilotGlove,wheelInputFrame} from '../app/game/pilot-controls.ts';
 const hand=(id,angle=0,snap=1,tracked=true)=>({id,snap,tracked,position:new THREE.Vector3(WHEEL_POSE.radius*Math.cos(angle),WHEEL_POSE.radius*Math.sin(angle),0)});
 test('click near the wheel snaps and another click releases, without holding the button',()=>{
  const w=new WheelGrip();const far=hand(0);far.position.z=.8;assert.equal(w.update([far],1/72),null);assert.equal(w.update([hand(0)],1/72),null,'held click cannot latch on arrival');w.update([hand(0,0,0)],1/72);assert.equal(w.update([hand(0)],1/72),0);assert.equal(w.held.size,1);assert.ok(w.update([hand(0,-.2,0)],1/72)>.25);assert.equal(w.held.size,1,'button release keeps snap');const drift=hand(0,-.2,0);drift.position.multiplyScalar(2);drift.position.z=.6;w.update([drift],1/72);assert.equal(w.held.size,1,'depth and radius drift do not detach');assert.equal(w.update([hand(0,-.2)],1/72),null,'second click detaches');
@@ -36,4 +36,8 @@ test('animated cockpit bank, yaw and shift cannot feed back into the steering in
 
 test('changing hands at full lock preserves the unsaturated neutral reference',()=>{
  for(const addHand of [false,true]){const w=new WheelGrip();const poses=(a,oneClick=0,twoClick=0)=>[hand(0,a,oneClick),hand(1,a+Math.PI,twoClick)];w.update(poses(0,1,addHand?0:1),1/90);for(let i=1;i<=28;i++)w.update(poses(i*.05),1/90);w.update(poses(1.4,addHand?0:1,addHand?1:0),1/90);assert.equal(w.angle,WHEEL_POSE.maxAngle);for(let i=27;i>=0;i--)w.update(poses(i*.05),1/90);assert.equal(w.angle,0,'adding/removing a hand at the stop cannot redefine center');}
+});
+
+test('raising the complete cabin also raises the neutral wheel frame without moving the player',()=>{
+ const rig=new THREE.Group(),player=new THREE.Object3D(),cabin=new THREE.Group(),cockpit=new THREE.Group(),wheel=createPilotWheel();player.position.set(0,1.28,.12);rig.add(player,cabin);cabin.add(cockpit);cockpit.add(wheel.mount);rig.updateMatrixWorld(true);const head=player.getWorldPosition(new THREE.Vector3()),before=wheel.mount.getWorldPosition(new THREE.Vector3());cabin.position.y=PILOT_CABIN_LIFT;rig.updateMatrixWorld(true);const after=wheel.mount.getWorldPosition(new THREE.Vector3());assert.ok(Math.abs(after.y-before.y-.1)<1e-9);assert.ok(player.getWorldPosition(new THREE.Vector3()).distanceTo(head)<1e-9);const grip=new THREE.Vector3(.235,0,0).applyMatrix4(wheelInputFrame(cabin,wheel.mount));assert.ok(grip.applyMatrix4(wheelInputFrame(cabin,wheel.mount).invert()).distanceTo(new THREE.Vector3(.235,0,0))<1e-9);cockpit.rotation.z=.13;assert.ok(wheelInputFrame(cabin,wheel.mount).elements.every(Number.isFinite));
 });

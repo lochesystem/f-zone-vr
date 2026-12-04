@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Neutral cockpit pose, measured in the pilot rig rather than the animated cockpit.
+export const PILOT_CABIN_LIFT=.1;
 export const WHEEL_POSE={position:[0,.79,-.35],rotation:[-.18,0,0],radius:.235,maxAngle:.68} as const;
 type Hand={id:number;position:THREE.Vector3;snap:number;tracked:boolean};
 const wrap=(v:number)=>Math.atan2(Math.sin(v),Math.cos(v));

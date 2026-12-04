@@ -177,3 +177,6 @@ O encaixe exige proximidade e um novo clique, usa limites de giro, libera ao per
 
 
 O centro do volante é preservado mesmo ao mover as mãos além do limite visual de giro. A leitura usa uma referência estável no rig do piloto; as animações de inclinação, guinada e deslocamento do cockpit não entram no cálculo de esterço. Testes cobrem retornos repetidos ao centro após esterço máximo nos dois sentidos, com uma ou duas mãos.
+
+
+O conjunto da nave e do cockpit fica 10 cm mais alto em relação ao piloto para melhorar o alcance do volante. Volante, instrumentos, casco e canhões compartilham esse deslocamento, assim como a referência neutra de encaixe. A câmera, a altura da cabeça e a origem de rastreamento VR permanecem nas mesmas posições.
