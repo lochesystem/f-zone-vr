@@ -1,16 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {WheelGrip,WHEEL_POSE,shipCannonPose,createPilotGlove,createPilotWheel,createShipCannons} from '../app/game/pilot-controls.ts';
-const hand=(id,angle=0,squeeze=1,tracked=true)=>({id,squeeze,tracked,position:new THREE.Vector3(WHEEL_POSE.radius*Math.cos(angle),WHEEL_POSE.radius*Math.sin(angle),0)});
-test('wheel grabs only on a new squeeze near a side handle and releases to analog',()=>{
- const w=new WheelGrip();const far=hand(0);far.position.z=.5;assert.equal(w.update([far],1/72),null);assert.equal(w.update([hand(0)],1/72),null,'held button cannot latch on arrival');w.update([hand(0,0,0)],1/72);assert.equal(w.update([hand(0)],1/72),0);assert.equal(w.held.size,1);assert.ok(w.update([hand(0,-.2)],1/72)>.25);assert.equal(w.update([hand(0,-.2,0)],1/72),null);assert.equal(w.held.size,0);
+import {WheelGrip,WHEEL_POSE,shipCannonPose,createPilotGlove,createPilotWheel,createShipCannons,setPilotGloveHandedness,mountPilotGlove} from '../app/game/pilot-controls.ts';
+const hand=(id,angle=0,snap=1,tracked=true)=>({id,snap,tracked,position:new THREE.Vector3(WHEEL_POSE.radius*Math.cos(angle),WHEEL_POSE.radius*Math.sin(angle),0)});
+test('click near the wheel snaps and another click releases, without holding the button',()=>{
+ const w=new WheelGrip();const far=hand(0);far.position.z=.8;assert.equal(w.update([far],1/72),null);assert.equal(w.update([hand(0)],1/72),null,'held click cannot latch on arrival');w.update([hand(0,0,0)],1/72);assert.equal(w.update([hand(0)],1/72),0);assert.equal(w.held.size,1);assert.ok(w.update([hand(0,-.2,0)],1/72)>.25);assert.equal(w.held.size,1,'button release keeps snap');const drift=hand(0,-.2,0);drift.position.multiplyScalar(2);drift.position.z=.6;w.update([drift],1/72);assert.equal(w.held.size,1,'depth and radius drift do not detach');assert.equal(w.update([hand(0,-.2)],1/72),null,'second click detaches');
 });
-test('two hands agree, transfer without a steering jump and saturate at the stop',()=>{
- const w=new WheelGrip();w.update([hand(0),hand(1,Math.PI)],1/90);const first=w.update([hand(0,-.2),hand(1,Math.PI-.2)],1/90);assert.ok(Math.abs(first-.2/WHEEL_POSE.maxAngle)<1e-9);const one=w.update([hand(0,-.2,0),hand(1,Math.PI-.2)],1/90);assert.equal(one,first);for(let a=.3;a<1;a+=.1)w.update([hand(1,Math.PI-a)],1/90);assert.equal(w.angle,-WHEEL_POSE.maxAngle);assert.equal(w.update([hand(1,Math.PI-1)],1/90),1);
+test('two hands snap together, transfer without a jump and saturate at the stop',()=>{
+ const w=new WheelGrip();w.update([hand(0),hand(1,Math.PI)],1/90);const first=w.update([hand(0,-.2,0),hand(1,Math.PI-.2,0)],1/90);assert.ok(Math.abs(first-.2/WHEEL_POSE.maxAngle)<1e-9);const one=w.update([hand(0,-.2),hand(1,Math.PI-.2,0)],1/90);assert.equal(one,first);assert.deepEqual([...w.held],[1]);for(let a=.3;a<1;a+=.1)w.update([hand(1,Math.PI-a,0)],1/90);assert.equal(w.angle,-WHEEL_POSE.maxAngle);assert.equal(w.update([hand(1,Math.PI-1,0)],1/90),1);
 });
-test('tracking loss, menu reset and position discontinuities cannot leave steering latched',()=>{
- const w=new WheelGrip();w.update([hand(0)],.01);w.update([hand(0,-.2)],.01);assert.equal(w.update([hand(0,-.2,1,false)],.01),null);assert.equal(w.update([hand(0,-.2)],.01),null,'fresh press required after lost tracking');w.reset();w.update([hand(0)],.01);assert.equal(w.update([hand(0,1)],.01),null,'large pose jump rejected');w.update([hand(0,1,0)],.01);assert.equal(w.update([hand(0,1)],.01,false),null);assert.equal(w.held.size,0);
+test('tracking loss and menus release snap; discontinuous poses rebase without detaching',()=>{
+ const w=new WheelGrip();w.update([hand(0)],.01);w.update([hand(0,-.2,0)],.01);assert.equal(w.update([hand(0,-.2,0,false)],.01),null);assert.equal(w.held.size,0);w.update([hand(0)],.01);const angle=w.angle;w.update([hand(0,1,0)],.01);assert.equal(w.angle,angle);assert.equal(w.held.size,1,'tracking jump does not make the wheel escape');assert.equal(w.update([hand(0,1)],.01,false),null);assert.equal(w.held.size,0);
+});
+test('hand shells keep thumbs inside and respect reversed XR connection order',()=>{
+ for(const baseLeft of [true,false])for(const actual of ['left','right']){const glove=createPilotGlove(baseLeft);setPilotGloveHandedness(glove,actual);glove.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(glove);assert.equal(box.max.x>-box.min.x,actual==='left','thumb points towards the other hand');const grip=new THREE.Group(),rotor=new THREE.Group();grip.position.set(actual==='left'?-.4:.4,1,-.5);grip.add(glove);mountPilotGlove(glove,grip,rotor,true);assert.equal(glove.parent,rotor);assert.equal(Math.sign(glove.position.x),actual==='left'?-1:1);grip.position.set(3,2,1);assert.equal(glove.parent,rotor,'physical grip drift cannot move snapped glove');mountPilotGlove(glove,grip,rotor,false);assert.equal(glove.parent,grip);assert.deepEqual(glove.position.toArray(),[0,0,0]);}
 });
 test('wheel produces the same angle at 72 and 120 Hz',()=>{
  const run=hz=>{const w=new WheelGrip();w.update([hand(0)],1/hz);for(let i=1;i<=hz;i++)w.update([hand(0,-.4*i/hz)],1/hz);return w.angle;};assert.ok(Math.abs(run(72)-run(120))<1e-9);
