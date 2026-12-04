@@ -59,9 +59,9 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(engine, /damageRacer\("player","fall"\)/);
   assert.match(engine, /fallDepth=fallProgress\*fallProgress\*24/);
   assert.match(engine, /private addDropZoneWarnings\(\)/);
-  assert.match(engine, /private dominantHand\(\)/);
+  assert.match(engine, /private readWheel\(/);
   assert.match(engine, /controller\.userData\.handedness/);
-  assert.match(engine, /dominantHandAim\(\)/);
+  assert.match(engine, /shipCannonPose\(this.ship.matrixWorld,side\)/);
   // Steering behavior is exercised at different frame rates in race-systems.test.mjs.
   assert.match(audio, /leftHanded:boolean/);
   assert.match(ui, /Modo canhoto/);
@@ -141,14 +141,14 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(engine, /"Retomar corrida","Reiniciar corrida","Opções","Menu principal","Sair do VR"/);
   assert.match(engine, /buttons\[9\]\?\.pressed/);
   assert.match(engine, /getController\(index\)/);
-  assert.match(engine, /this\.vrOrigin\.root\.add\(controller\)/);
+  assert.match(engine, /this\.vrOrigin\.root\.add\(controller,grip\)/);
   assert.match(engine, /this\.vrOrigin\.root\.add\(this\.camera\)/);
   assert.doesNotMatch(engine, /getOffsetReferenceSpace/);
   assert.match(engine, /"selectstart"/);
   assert.match(engine, /setFromXRController/);
   assert.match(engine, /intersectObject\(this\.vrMenuPanel/);
   assert.match(engine, /vrMenuIndexFromUv/);
-  assert.match(engine, /RingGeometry\(\.018,\.032/);
+  assert.match(engine, /RingGeometry\(\.012,\.022/);
   assert.match(engine, /this\.cockpit\.add\(this\.speedPanel\)/);
   assert.match(engine, /this\.cockpit\.add\(this\.mapPanel\)/);
   assert.match(engine, /sizeAttenuation:false/);
@@ -161,11 +161,11 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(engine, /RACER_RESPAWN_SECONDS/);
   assert.match(engine, /fire=Boolean\(dominant\?\.buttons\[0\]\?\.pressed\)/);
   assert.match(engine, /switchWeapon=Boolean\(dominant\?\.buttons\[5\]\?\.pressed\)/);
-  assert.match(engine, /createHandWeapon/);
-  assert.match(engine, /Arma modular da mão dominante/);
-  assert.match(engine, /private dominantHandAim/);
-  assert.match(engine, /weapon-muzzle/);
-  assert.match(engine, /muzzle\.getWorldPosition/);
+  assert.match(engine, /createPilotGlove/);
+  assert.doesNotMatch(engine, /createHandWeapon/);
+  assert.match(engine, /private shipAim/);
+  assert.match(engine, /createShipCannons/);
+  assert.match(engine, /getControllerGrip\(index\)/);
   assert.match(engine, /freeFlight/);
   assert.match(engine, /private playerSlots:\[WeaponSlot,WeaponSlot\]/);
   assert.match(engine, /private switchWeaponSlot/);

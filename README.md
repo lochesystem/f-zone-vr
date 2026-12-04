@@ -163,3 +163,14 @@ A interface usa superfícies de grafite, branco quente e vermelho alaranjado par
 Na corrida em tela, posição e volta ocupam os cantos superiores; velocidade e nitro ficam no canto inferior direito, minimapa à esquerda e armas/vidas embaixo. O HUD de tela não é desenhado enquanto uma sessão VR está ativa. As opções têm categorias Áudio, Vídeo e Controles, navegação por teclado e fechamento com Escape.
 
 No Quest, os instrumentos permanecem nos mesmos suportes físicos. As texturas de painel e mapa usam números maiores e menos linhas finas; os menus imersivos usam o mesmo contraste, com desenho e seleção derivados de `menuCardLayout`. A revisão em primeira pessoa é monocular e não substitui a validação de conforto, leitura estéreo e desempenho no headset.
+
+
+### Canhões da nave e volante VR
+
+As armas ofensivas disparam de dois canhões frontais alternados, tanto na tela quanto no VR. A direção inicial acompanha a nave; a posição da cabeça e dos controladores não altera o disparo. Mísseis procuram um rival no cone à frente e continuam teleguiados. Escudo, slots e munição mantêm suas regras.
+
+As representações dos controladores são luvas de piloto, montadas no espaço de pegada do WebXR. Os raios de seleção ficam restritos aos menus. As luvas representam os controladores: não simulam rastreamento óptico de dedos.
+
+Para dirigir pelo volante no Quest, aproxime uma ou duas mãos das laterais e faça uma nova pressão no botão de pegada. Gire fisicamente as mãos para virar; solte para voltar à direção pelo analógico. Enquanto segura o volante, o analógico da mão dominante acelera para frente e freia para trás. O gatilho continua disparando e o botão inferior ativa o nitro. Sem usar o volante, a pegada continua acelerando como antes. O modo canhoto troca os comandos de ação.
+
+A captura exige proximidade, usa limites de giro, libera ao perder rastreamento e não altera a origem VR. Há testes de giro com uma e duas mãos, transferência, desconexão e equivalência entre 72/120 Hz. Ainda é necessário conferir alcance, sensação de pegada e conforto no Quest físico.
