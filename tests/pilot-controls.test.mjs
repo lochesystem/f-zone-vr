@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {WheelGrip,WHEEL_POSE,shipCannonPose,createPilotGlove,createPilotWheel,createShipCannons,setPilotGloveHandedness,mountPilotGlove} from '../app/game/pilot-controls.ts';
+import {WheelGrip,WHEEL_POSE,shipCannonPose,createPilotGlove,createPilotWheel,createShipCannons,setPilotGloveHandedness,mountPilotGlove,wheelInputFrame} from '../app/game/pilot-controls.ts';
 const hand=(id,angle=0,snap=1,tracked=true)=>({id,snap,tracked,position:new THREE.Vector3(WHEEL_POSE.radius*Math.cos(angle),WHEEL_POSE.radius*Math.sin(angle),0)});
 test('click near the wheel snaps and another click releases, without holding the button',()=>{
  const w=new WheelGrip();const far=hand(0);far.position.z=.8;assert.equal(w.update([far],1/72),null);assert.equal(w.update([hand(0)],1/72),null,'held click cannot latch on arrival');w.update([hand(0,0,0)],1/72);assert.equal(w.update([hand(0)],1/72),0);assert.equal(w.held.size,1);assert.ok(w.update([hand(0,-.2,0)],1/72)>.25);assert.equal(w.held.size,1,'button release keeps snap');const drift=hand(0,-.2,0);drift.position.multiplyScalar(2);drift.position.z=.6;w.update([drift],1/72);assert.equal(w.held.size,1,'depth and radius drift do not detach');assert.equal(w.update([hand(0,-.2)],1/72),null,'second click detaches');
 });
 test('two hands snap together, transfer without a jump and saturate at the stop',()=>{
- const w=new WheelGrip();w.update([hand(0),hand(1,Math.PI)],1/90);const first=w.update([hand(0,-.2,0),hand(1,Math.PI-.2,0)],1/90);assert.ok(Math.abs(first-.2/WHEEL_POSE.maxAngle)<1e-9);const one=w.update([hand(0,-.2),hand(1,Math.PI-.2,0)],1/90);assert.equal(one,first);assert.deepEqual([...w.held],[1]);for(let a=.3;a<1;a+=.1)w.update([hand(1,Math.PI-a,0)],1/90);assert.equal(w.angle,-WHEEL_POSE.maxAngle);assert.equal(w.update([hand(1,Math.PI-1,0)],1/90),1);
+ const w=new WheelGrip();w.update([hand(0),hand(1,Math.PI)],1/90);const first=w.update([hand(0,-.2,0),hand(1,Math.PI-.2,0)],1/90);assert.ok(Math.abs(first-.2/WHEEL_POSE.maxAngle)<1e-9);const one=w.update([hand(0,-.2),hand(1,Math.PI-.2,0)],1/90);assert.ok(Math.abs(one-first)<1e-9);assert.deepEqual([...w.held],[1]);for(let a=.3;a<1;a+=.1)w.update([hand(1,Math.PI-a,0)],1/90);assert.equal(w.angle,-WHEEL_POSE.maxAngle);assert.equal(w.update([hand(1,Math.PI-1,0)],1/90),1);
 });
 test('tracking loss and menus release snap; discontinuous poses rebase without detaching',()=>{
  const w=new WheelGrip();w.update([hand(0)],.01);w.update([hand(0,-.2,0)],.01);assert.equal(w.update([hand(0,-.2,0,false)],.01),null);assert.equal(w.held.size,0);w.update([hand(0)],.01);const angle=w.angle;w.update([hand(0,1,0)],.01);assert.equal(w.angle,angle);assert.equal(w.held.size,1,'tracking jump does not make the wheel escape');assert.equal(w.update([hand(0,1)],.01,false),null);assert.equal(w.held.size,0);
@@ -24,4 +24,16 @@ test('ship guns preserve forward direction through bank, scale and translated ro
 test('gloves and wheel stay small and batched, cannons are at the nose',()=>{
  for(const model of [createPilotGlove(),createPilotGlove(true),createPilotWheel().mount,createShipCannons()]){let meshes=0,triangles=0;model.traverse(o=>{if(o.isMesh){meshes++;const g=o.geometry;triangles+=(g.index?.count??g.attributes.position.count)/3;assert.ok([...g.attributes.position.array].every(Number.isFinite));}});assert.ok(meshes<=5);assert.ok(triangles<9000);}
  const wheel=createPilotWheel();assert.deepEqual(wheel.mount.position.toArray(),[...WHEEL_POSE.position]);assert.ok(createShipCannons().getObjectByName('cannon-flash-left'));
+});
+
+test('oversteering either stop returns to the original center, repeatedly with one or two hands',()=>{
+ for(const count of [1,2])for(const direction of [-1,1]){const w=new WheelGrip();const poses=(angle,snap=0)=>Array.from({length:count},(_,id)=>hand(id,angle+id*Math.PI,snap));w.update(poses(0,1),1/72);for(let cycle=0;cycle<5;cycle++){for(let i=1;i<=28;i++)w.update(poses(direction*i*.05),1/72);assert.equal(w.angle,direction*WHEEL_POSE.maxAngle);for(let i=27;i>=0;i--)w.update(poses(direction*i*.05),1/72);assert.equal(w.angle,0,'physical neutral remains neutral after overshoot');assert.equal(w.held.size,count);}}
+});
+test('animated cockpit bank, yaw and shift cannot feed back into the steering input',()=>{
+ const rig=new THREE.Group(),cockpit=new THREE.Group(),mount=createPilotWheel().mount,controller=new THREE.Object3D();rig.position.set(20,30,40);rig.rotation.set(.3,1.2,-.5);rig.add(cockpit,controller);cockpit.add(mount);rig.updateMatrixWorld(true);controller.position.set(.235,0,0).applyMatrix4(mount.matrix);controller.updateWorldMatrix(true,false);const world=controller.getWorldPosition(new THREE.Vector3()),before=world.clone().applyMatrix4(wheelInputFrame(rig,mount).invert());
+ cockpit.rotation.set(.2,-.4,.6);cockpit.position.x=.055;mount.children[0].rotation.z=WHEEL_POSE.maxAngle;rig.updateMatrixWorld(true);const after=world.clone().applyMatrix4(wheelInputFrame(rig,mount).invert());assert.ok(before.distanceTo(after)<1e-9,'stationary controllers remain stationary in the input frame');assert.ok(after.distanceTo(new THREE.Vector3(.235,0,0))<1e-9);
+});
+
+test('changing hands at full lock preserves the unsaturated neutral reference',()=>{
+ for(const addHand of [false,true]){const w=new WheelGrip();const poses=(a,oneClick=0,twoClick=0)=>[hand(0,a,oneClick),hand(1,a+Math.PI,twoClick)];w.update(poses(0,1,addHand?0:1),1/90);for(let i=1;i<=28;i++)w.update(poses(i*.05),1/90);w.update(poses(1.4,addHand?0:1,addHand?1:0),1/90);assert.equal(w.angle,WHEEL_POSE.maxAngle);for(let i=27;i>=0;i--)w.update(poses(i*.05),1/90);assert.equal(w.angle,0,'adding/removing a hand at the stop cannot redefine center');}
 });

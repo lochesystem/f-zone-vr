@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { WheelGrip,setPilotGloveHandedness,mountPilotGlove,createPilotGlove,createPilotWheel,createShipCannons,shipCannonPose } from "./pilot-controls";
+import { WheelGrip,wheelInputFrame,setPilotGloveHandedness,mountPilotGlove,createPilotGlove,createPilotWheel,createShipCannons,shipCannonPose } from "./pilot-controls";
 import { createDuskSection,createDuskCity,createDuskRoadMaterial,DUSK_SUN_DIRECTION } from "./helix-dusk";
 import { ChaseCamera } from "./chase-camera";
 import { NitroScreenBlur,NitroTrails,NITRO_LEVELS,loadNitroLevel,saveNitroLevel,nitroLevel,nextNitroLevel,nitroEnvelope,type NitroLevel } from "./nitro-fx";
@@ -312,8 +312,7 @@ export class FZoneEngine{
   private switchWeaponSlot(){this.activeWeaponSlot=this.activeWeaponSlot===0?1:0;this.syncActiveWeapon();const label=this.playerWeapon?WEAPON_LABELS[this.playerWeapon]:"slot vazio";this.showMessage(`Slot ${this.activeWeaponSlot+1} · ${label}`);this.pulse(.12,28);}
   private updatePilotHands(){const show=this.renderer.xr.isPresenting;this.vrGloves.forEach((glove,index)=>{const grip=this.vrGrips[index];mountPilotGlove(glove,grip,this.pilotWheel.rotor,this.wheelGrip.held.has(index));glove.visible=show&&grip.visible&&grip.userData.handedness!=="none"&&Boolean(grip.userData.handedness);if(!this.vrMenuActive)this.vrPointerLines[index].visible=false;});}
   private readWheel(sources:XRInputSource[],dt:number){
-    this.pilotWheel.mount.updateWorldMatrix(true,false);
-    const inverse=this.pilotWheel.mount.matrixWorld.clone().invert();
+    const inverse=wheelInputFrame(this.rig,this.pilotWheel.mount).invert();
     const hands=this.vrGrips.map((grip,id)=>{grip.updateWorldMatrix(true,false);const source=sources.find(s=>s.handedness===grip.userData.handedness);return {id,position:new THREE.Vector3().setFromMatrixPosition(grip.matrixWorld).applyMatrix4(inverse),snap:source?.gamepad?.buttons[3]?.pressed?1:0,tracked:Boolean(source?.gripSpace)&&grip.visible};});
     const previous=this.wheelGrip.held.size,steer=this.wheelGrip.update(hands,dt,this.snapshot.phase==="racing"&&!this.vrMenuActive&&!this.vrPausePressed(sources)&&!this.playerEliminated&&this.playerRespawnTimer<=0&&this.playerFallTime<=0);
     this.pilotWheel.rotor.rotation.z=this.wheelGrip.angle;if(this.wheelGrip.held.size>previous)this.pulse(.14,30);return steer;

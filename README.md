@@ -174,3 +174,6 @@ As representações dos controladores são luvas de piloto, montadas no espaço 
 Para dirigir pelo volante no Quest, aproxime uma ou duas mãos das laterais e clique no analógico de cada mão para encaixá-la. A mão virtual acompanha o aro e permanece encaixada mesmo ao soltar o botão ou variar a distância da mão física. Outro clique solta. A pegada da mão dominante acelera sempre; o gatilho da outra mão freia. O gatilho dominante dispara e o botão inferior ativa o nitro. Sem mãos encaixadas, o analógico da outra mão dirige. Para pausar, pressione X + Y juntos (A + B no modo canhoto). O modo canhoto troca os comandos de ação, sem trocar a posição física das mãos.
 
 O encaixe exige proximidade e um novo clique, usa limites de giro, libera ao perder rastreamento e não altera a origem VR. Há testes de giro com uma e duas mãos, transferência, desconexão e equivalência entre 72/120 Hz. Ainda é necessário conferir alcance, sensação de pegada e conforto no Quest físico.
+
+
+O centro do volante é preservado mesmo ao mover as mãos além do limite visual de giro. A leitura usa uma referência estável no rig do piloto; as animações de inclinação, guinada e deslocamento do cockpit não entram no cálculo de esterço. Testes cobrem retornos repetidos ao centro após esterço máximo nos dois sentidos, com uma ou duas mãos.

@@ -1,31 +1,40 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Coordinates are cockpit-local; independent of floor height, ship bank and room yaw.
+// Neutral cockpit pose, measured in the pilot rig rather than the animated cockpit.
 export const WHEEL_POSE={position:[0,.79,-.35],rotation:[-.18,0,0],radius:.235,maxAngle:.68} as const;
 type Hand={id:number;position:THREE.Vector3;snap:number;tracked:boolean};
 const wrap=(v:number)=>Math.atan2(Math.sin(v),Math.cos(v));
 export class WheelGrip {
   angle=0;held=new Set<number>();
-  private previous=new Map<number,boolean>();private polar=new Map<number,number>();
-  reset(){this.angle=0;this.held.clear();this.previous.clear();this.polar.clear();}
+  private previous=new Map<number,boolean>();private anchors=new Map<number,{polar:number;travel:number;wheel:number}>();
+  reset(){this.angle=0;this.held.clear();this.previous.clear();this.anchors.clear();}
   update(hands:Hand[],dt:number,enabled=true):number|null{
     if(!enabled){this.reset();for(const h of hands)this.previous.set(h.id,h.snap>.55);return null;}
-    let sum=0,count=0;const ids=new Set(hands.map(h=>h.id));
-    for(const id of this.held)if(!ids.has(id)){this.held.delete(id);this.polar.delete(id);}
+    const ids=new Set(hands.map(h=>h.id));
+    for(const id of this.held)if(!ids.has(id)){this.held.delete(id);this.anchors.delete(id);}
     for(const hand of hands){const pressed=hand.snap>(this.previous.get(hand.id)?.35:.65),fresh=pressed&&!this.previous.get(hand.id);this.previous.set(hand.id,pressed);
       const p=hand.position,theta=Math.atan2(p.y,p.x),radius=Math.hypot(p.x,p.y),near=Math.abs(radius-WHEEL_POSE.radius)<.16&&Math.abs(p.z)<.24;
-      if(!hand.tracked){this.held.delete(hand.id);this.polar.delete(hand.id);continue;}
-      if(fresh&&this.held.has(hand.id)){this.held.delete(hand.id);this.polar.delete(hand.id);continue;}
-      if(!this.held.has(hand.id)){if(fresh&&near&&Math.abs(Math.cos(theta-this.angle))>.5){this.held.add(hand.id);this.polar.set(hand.id,theta);}continue;}
-      // Once snapped, radial/depth drift and button release never detach the virtual hand.
-      // Rebase discontinuous poses instead of steering abruptly or dropping the wheel.
-      const delta=wrap(theta-(this.polar.get(hand.id)??theta));if(radius>.08&&Math.abs(delta)<.35){sum+=delta;count++;}this.polar.set(hand.id,theta);
+      if(!hand.tracked){this.held.delete(hand.id);this.anchors.delete(hand.id);continue;}
+      if(fresh&&this.held.has(hand.id)){this.held.delete(hand.id);this.anchors.delete(hand.id);continue;}
+      if(!this.held.has(hand.id)){if(fresh&&near&&Math.abs(Math.cos(theta-this.angle))>.5){let reference=this.angle;if(this.held.size){reference=0;for(const id of this.held){const anchor=this.anchors.get(id)!;reference+=anchor.wheel+anchor.travel;}reference/=this.held.size;}this.held.add(hand.id);this.anchors.set(hand.id,{polar:theta,travel:0,wheel:reference});}continue;}
+      const anchor=this.anchors.get(hand.id)!;
+      // Integrate physical travel, never the clamped visual angle: overshooting a stop
+      // must not move the neutral reference when the hands return.
+      const delta=wrap(theta-anchor.polar);if(radius>.08&&Math.abs(delta)<.35)anchor.travel+=delta;
+      else{anchor.travel=0;anchor.wheel=this.angle;}anchor.polar=theta;
     }
-    if(this.held.size){this.angle=THREE.MathUtils.clamp(this.angle+(count?sum/count:0),-WHEEL_POSE.maxAngle,WHEEL_POSE.maxAngle);return this.angle===0?0:-this.angle/WHEEL_POSE.maxAngle;}
+    if(this.held.size){
+      let sum=0;for(const id of this.held){const anchor=this.anchors.get(id)!;sum+=anchor.wheel+anchor.travel;}
+      const requested=sum/this.held.size;this.angle=Math.abs(requested)<1e-8?0:THREE.MathUtils.clamp(requested,-WHEEL_POSE.maxAngle,WHEEL_POSE.maxAngle);
+      return this.angle===0?0:-this.angle/WHEEL_POSE.maxAngle;
+    }
     this.angle*=Math.exp(-8*Math.max(0,dt));return null;
   }
 }
+
+/** The ship's animated yaw/roll and the yoke's rotation are output, never input. */
+export function wheelInputFrame(rig:THREE.Object3D,mount:THREE.Object3D){rig.updateWorldMatrix(true,false);mount.updateMatrix();return new THREE.Matrix4().multiplyMatrices(rig.matrixWorld,mount.matrix);}
 
 function batched(name:string,build:(add:(g:THREE.BufferGeometry,material:number,p:number[],r?:number[])=>void)=>void){
   const group=new THREE.Group();group.name=name;const batches:THREE.BufferGeometry[][]=[[],[],[]];
