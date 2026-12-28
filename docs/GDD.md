@@ -224,7 +224,7 @@ Detalhes e checklist estão em [VR-UX.md](VR-UX.md).
 
 ## 14. Áudio
 
-- Música de fundo em loop, carregada de `public/audio/background.mp3`.
+- O menu e os cinco circuitos têm músicas próprias em loop. O vento acompanha a velocidade e muda de timbre nos túneis. No modo tela, o ajuste de efeitos de nitro também controla os rastros periféricos em alta velocidade.
 - Motor sintetizado reage a aceleração e velocidade sem tom agressivo constante.
 - Nitro, colisão, contagem, confirmação, volta e chegada têm sinais distintos.
 - Volumes geral, música e efeitos são independentes e persistidos localmente.

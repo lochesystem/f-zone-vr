@@ -204,8 +204,8 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(audio, /class RaceAudio/);
   assert.match(audio, /createOscillator/);
   assert.match(audio, /createBufferSource/);
-  assert.match(audio, /audio\/background\.mp3/);
-  assert.match(audio, /createMediaElementSource/);
+  assert.match(audio, /new RaceScore/);
+  assert.match(engine, /this\.audio\.selectMusic\(this\.trackLayout\.id\)/);
   assert.match(audio, /f-zone-vr-audio-settings/);
   assert.match(audio, /\[\["sine",-4\],\["triangle",5\]\]/);
   assert.match(types, /opponents:OpponentMarker\[\]/);

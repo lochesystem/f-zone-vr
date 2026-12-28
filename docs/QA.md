@@ -159,7 +159,7 @@ Aplicar a cada circuito novo ou alterado:
 - [ ] `build:pages` gera `dist/client`.
 - [ ] HTML usa o prefixo `/f-zone-vr`.
 - [ ] JavaScript e CSS carregam sem 404.
-- [ ] `background.mp3` carrega sem 404.
+- [ ] Após tocar no menu, ouvir a faixa inicial. Em cada largada, verificar a mudança para a trilha do circuito. Pausar deve baixar o volume e voltar ao menu deve recuperar a faixa inicial.
 - [ ] URL pública abre a tela estilizada, não HTML cru.
 - [ ] Site público oferece WebXR no Meta Quest Browser.
 - [ ] Uma corrida completa funciona na versão publicada.

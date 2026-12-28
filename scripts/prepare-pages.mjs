@@ -20,4 +20,5 @@ assert.deepEqual(missing,[],`Recursos ausentes no pacote do Pages: ${missing.joi
 assert.ok(existsSync(join(outputRoot,".nojekyll")),"O pacote do Pages precisa de .nojekyll");
 for(const model of ["astra.glb","pulse.glb","astra-v9.glb","kestrel-rx.glb","titan-forge.glb","pulse-wraith.glb","vanta-grip.glb"])assert.ok(existsSync(join(outputRoot,"models",model)),`Modelo ausente no Pages: ${model}`);
 
+for(const cue of ["menu","helix-verge","rift-ascent","solar-foundry","magma-crown","cloudline-metro"])assert.ok(existsSync(join(outputRoot,"audio",cue+".mp3")),`Trilha ausente no Pages: ${cue}`);
 console.log(`Pacote do Pages validado com ${new Set(resourcePaths).size} recursos públicos.`);

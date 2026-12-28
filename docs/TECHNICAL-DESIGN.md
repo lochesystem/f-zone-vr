@@ -157,7 +157,7 @@ Alterações devem ser testadas no headset: uma composição confortável no mon
 
 ## 10. Áudio e persistência
 
-O `AudioDirector` cria barramentos separados para geral, música e efeitos. O motor é procedural; música usa `/audio/background.mp3` e respeita o prefixo de assets do Pages.
+O `RaceAudio` separa volume geral, música e efeitos. Após a primeira interação, o `RaceScore` carrega sob demanda `audio/menu.mp3` ou `audio/<id-da-pista>.mp3` em relação à página. A faixa anterior continua até a próxima estar pronta. O motor e o vento são procedurais.
 
 Preferências são persistidas em `localStorage` com a chave `f-zone-vr-audio-settings`. Não persistir estado de corrida nessa mesma chave.
 

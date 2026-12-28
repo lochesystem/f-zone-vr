@@ -66,7 +66,7 @@ export class Wake extends THREE.Group {
     this.previous=boost;
     this.visible=speed>20;
     if(!this.visible)return;
-    const power=THREE.MathUtils.smoothstep(speed,20,135),length=boost?1.3:.5+.26*power;
+    const power=THREE.MathUtils.smoothstep(speed,20,135),length=boost?1.3:.5+.52*power;
     this.diamonds.material.opacity=boost?.85:.26+power*.38;
     this.jets.forEach((jet,j)=>{
       const {x,y,z}=jet.position,r=(jet.userData.radius??.25)*(boost?1.18:.84);
@@ -75,7 +75,7 @@ export class Wake extends THREE.Group {
       this.diamonds.setMatrixAt(j,this.transform);
     });
     this.diamonds.instanceMatrix.needsUpdate=true;
-    this.sheets.material.opacity=(boost?.78:turn?.65:.2)*power;
+    this.sheets.material.opacity=(boost?.78:turn?.69:.16+.39*power)*power;
     this.sheets.visible=this.sheets.material.opacity>.04;
     this.burst=Math.max(0,this.burst-dt*2.8);
     this.vapor.visible=this.burst>0;

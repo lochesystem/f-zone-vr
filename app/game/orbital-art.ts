@@ -68,6 +68,14 @@ export function deckFinish(material:THREE.MeshStandardMaterial,id:string){
       float arrow=abs(phase-.60+abs(edge-.22)*5.);
       float chevron=(1.-smoothstep(.033,.048+fwidth(st.y),arrow))*(1.-smoothstep(.037,.04,abs(edge-.22)));
       float barcode=step(.53,fract(st.y*12.+edge*19.))*step(edge,.032);
+      // Short paired reflectors 4.5 m from the racing line. Fade before
+      // subpixel aliasing and keep them locked to the deck through banking.
+      float beat=fract(st.y*2.+.5*step(.5,st.x));
+      float offset=abs(st.x-.5)-.094+.009*beat;
+      float studs=1.-smoothstep(.0015,.002+aa,min(abs(offset),abs(offset-.009)));
+      float visibleNear=1.-smoothstep(.003,.022,fwidth(st.y));
+      float glint=studs*visibleNear*(1.-smoothstep(.11,.19,abs(beat-.45)));
+      totalEmissiveRadiance+=(rushTrim*.55+vec3(.24,.28,.32))*glint;
       float paint=distanceFade*max(lane,max(chevron*.8,barcode*.65));
       totalEmissiveRadiance+=vec3(.42,.53,.62)*paint;
       totalEmissiveRadiance+=rushTrim*(mask*1.25+dash*guide*.5+.24*exp(-line*95.));

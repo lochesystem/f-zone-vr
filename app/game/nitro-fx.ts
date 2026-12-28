@@ -85,3 +85,59 @@ export class NitroTrails extends THREE.Group {
     this.mesh.instanceMatrix.needsUpdate=true;
   }
 }
+
+/** Peripheral streamlines in screen space. One draw, no framebuffer copy or camera motion. */
+export class Slipstream extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial> {
+  constructor(){
+    const geometry=new THREE.BufferGeometry();
+    const corners=[],seeds=[],indices=[];
+    for(let i=0;i<80;i++){
+      const k=i*4;
+      corners.push(0,-1,0,1,-1,0,1,1,0,0,1,0);
+      for(let j=0;j<4;j++)seeds.push((i*.618034)%1, (i*.324718)%1, (i%2?1:-1)*(1+(i*.754878)%1));
+      indices.push(k,k+1,k+2,k,k+2,k+3);
+    }
+    geometry.setAttribute("position",new THREE.Float32BufferAttribute(corners,3));
+    geometry.setAttribute("seed",new THREE.Float32BufferAttribute(seeds,3));
+    geometry.setIndex(indices);
+    super(geometry,new THREE.ShaderMaterial({
+      uniforms:{travel:{value:0},power:{value:0}},
+      transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false,side:THREE.DoubleSide,
+      vertexShader:`
+        attribute vec3 seed;
+        uniform float travel,power;
+        varying vec2 strip;
+        varying float brightness;
+        void main(){
+          float r=abs(seed.z)-1.;
+          float t=fract(seed.x+travel*(2.+floor(r*4.)));
+          float head=.43+.82*t*t;
+          float reach=head+position.x*(.055+.26*r)*power;
+          vec2 p=vec2(sign(seed.z)*reach,.34+reach*(seed.y*2.2-1.55));
+          p.y+=position.y*(.002+.004*r)*(.5+.5*position.x);
+          gl_Position=vec4(p,0.,1.);
+          strip=position.xy;
+          brightness=power*(.15+.27*r)*sin(3.14159*t);
+        }`,
+      fragmentShader:`
+        varying vec2 strip;
+        varying float brightness;
+        void main(){
+          float alpha=(1.-abs(strip.y))*sin(strip.x*3.14159)*brightness;
+          gl_FragColor=vec4(mix(vec3(.32,.76,1.),vec3(.93,.98,1.),strip.x),alpha);
+        }`
+    }));
+    this.material.forceSinglePass=true;
+    this.frustumCulled=false;
+    this.renderOrder=980;
+    this.visible=false;
+  }
+
+  update(speed:number,dt:number,boost:number,level:NitroLevel){
+    this.visible=level!=="off"&&speed>48;
+    if(!this.visible)return;
+    const u=this.material.uniforms;
+    u.travel.value=(u.travel.value+dt*speed/180)%1;
+    u.power.value=THREE.MathUtils.smoothstep(speed,48,137)*((level==="medium"?1:.78)+boost*.42);
+  }
+}

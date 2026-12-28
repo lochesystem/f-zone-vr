@@ -85,7 +85,7 @@ Evitar reescrever histórico da branch principal ou usar reset destrutivo.
 
 ## Assets
 
-- Música atual: `public/audio/background.mp3`.
+- Trilhas em `public/audio/` com `menu.mp3` e um MP3 por ID de circuito.
 - Assets públicos precisam usar caminhos compatíveis com o prefixo do Pages.
 - Não adicionar query string manual de cache ao nome do MP3.
 - Registrar origem e licença de qualquer asset externo antes da publicação.
