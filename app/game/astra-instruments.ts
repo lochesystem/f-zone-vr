@@ -1,4 +1,4 @@
-export type AstraTelemetry={shipName?:string;speed:number;energy:number;charging:boolean;position:number;racers:number;lap:number;laps:number;lives:number;shield:number;slots:string[];activeSlot:number};
+export type AstraTelemetry={shipName?:string;trim?:string;speed:number;energy:number;charging:boolean;position:number;racers:number;lap:number;laps:number;lives:number;shield:number;slots:string[];activeSlot:number};
 
 /** Opaque LCD art only. The housing and its position remain physical cockpit geometry. */
 export function drawAstraInstruments(ctx:CanvasRenderingContext2D,s:AstraTelemetry){
@@ -6,7 +6,7 @@ export function drawAstraInstruments(ctx:CanvasRenderingContext2D,s:AstraTelemet
   ctx.clearRect(0,0,512,256);ctx.fillStyle="#061222";ctx.fillRect(0,0,512,256);
   ctx.textAlign="left";ctx.textBaseline="alphabetic";ctx.shadowBlur=0;
   const text=(value:string,x:number,y:number,size:number,color=paper,bold=false)=>{ctx.font=`${bold?"800":"600"} ${size}px Geist,Arial,sans-serif`;ctx.fillStyle=color;ctx.fillText(value,x,y);};
-  text(s.shipName?.toUpperCase()??"ASTRA V9",16,25,19,"#75f7ff");ctx.fillStyle=accent;ctx.fillRect(16,32,28,3);
+  text(s.shipName?.toUpperCase()??"ASTRA V9",16,25,19,s.trim??"#75f7ff");ctx.fillStyle=accent;ctx.fillRect(16,32,28,3);
   text(String(Math.round(s.speed)),12,126,104,paper,true);text("km/h",222,126,18,muted);
   text("POSIÇÃO",306,34,18,muted);text(`${s.position}/${s.racers}`,306,81,44,paper,true);
   text("VOLTA",416,34,18,muted);text(`${s.lap}/${s.laps}`,416,81,44,paper,true);

@@ -28,3 +28,22 @@ test('Astra instruments sit in front of their bezel, with physical depth',()=>{
     assert.equal(screen.position.y,ASTRA_DISPLAYS[kind].position[1]);
   }
 });
+
+test('every hull gets a distinct canopy and trim with an unobstructed forward view',async()=>{
+  const {SHIPS}=await import('../app/game/game-data.ts');
+  const shapes=new Set();
+  for(const ship of SHIPS){
+    const cabin=createAstraCabin(ship);
+    cabin.updateMatrixWorld(true);
+    const trim=cabin.getObjectByName(ship.id+'-cabin-cyan');
+    assert.equal(trim.material.color.getHexString(),ship.accent.slice(1));
+    shapes.add(trim.geometry.attributes.position.count);
+    assert.equal(cabin.children.length,6);
+    assert.ok(cabin.children.reduce((n,m)=>n+m.geometry.attributes.position.count/3,0)<15000);
+    for(const x of [-.032,.032]){
+      const ray=new THREE.Raycaster(new THREE.Vector3(x,1.18,.12),new THREE.Vector3(0,0,-1));
+      assert.equal(ray.intersectObject(cabin,true).length,0);
+    }
+  }
+  assert.equal(shapes.size,SHIPS.length);
+});

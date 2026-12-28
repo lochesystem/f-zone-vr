@@ -78,8 +78,8 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(engine, /variant===3/);
   assert.match(engine, /MeshPhysicalMaterial/);
   assert.match(engine, /lateralVelocity/);
-  assert.match(engine, /cockpitRoll=this\.ship\.rotation\.z\*\.82/);
-  assert.match(engine, /cockpitYaw=this\.ship\.rotation\.y\*\.62/);
+  assert.match(engine, /poseVrCockpit\(this\.ship,this\.cockpit,controls\.steer,this\.headingOffset\)/);
+  assert.match(engine, /this\.readWheel\(sources,dt,steer\)/);
   assert.match(engine, /resolveRivalCollisions/);
   assert.match(engine, /this\.drafting/);
   assert.match(engine, /this\.speed>32&&throttle>\.15/);

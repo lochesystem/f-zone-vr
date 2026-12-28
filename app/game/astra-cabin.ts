@@ -1,10 +1,11 @@
+import { SHIPS } from "./game-data.ts";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Display pose and bezel share the same source of truth. Coordinates are in pilot-rig space.
 export const ASTRA_DISPLAYS={
-  speed:{position:[0,.79,-1.03],rotation:[-.26,0,0],size:[.5,.25]},
-  map:{position:[.46,.67,-.87],rotation:[-.32,-.35,0],size:[.31,.22]},
+  speed:{position:[0,.827,-1.03],rotation:[-.26,0,0],size:[.5,.25]},
+  map:{position:[.528,.87,-.807],rotation:[-.32,-.35,0],size:[.31,.22]},
 } as const;
 
 export function mountAstraDisplay(mesh:THREE.Mesh,kind:keyof typeof ASTRA_DISPLAYS){
@@ -15,8 +16,16 @@ export function mountAstraDisplay(mesh:THREE.Mesh,kind:keyof typeof ASTRA_DISPLA
   mesh.renderOrder=0;
 }
 
-export function createAstraCabin(pulse=false){
-  const cabin=new THREE.Group();cabin.name=pulse?"pulse-interior":"astra-interior";
+export function createAstraCabin(ship=SHIPS[0]){
+  const cabin=new THREE.Group();cabin.name=ship.id+"-interior";
+  // Span, arch height, pillar gauge, number of louvres, sweep of the side consoles.
+  const [span,height,gauge,vents,sweep]=({
+    "astra-v9":[.74,1.90,.032,5,.32],
+    "kestrel-rx":[.85,1.77,.021,3,.53],
+    "titan-forge":[.80,1.95,.052,7,.14],
+    "pulse-wraith":[.69,1.85,.027,4,.44],
+    "vanta-grip":[.78,1.82,.036,6,.24]
+  })[ship.id]??[.74,1.90,.032,5,.32];
   const materials={
     shell:new THREE.MeshStandardMaterial({color:0x183239,metalness:.48,roughness:.55,emissive:0x10282c,emissiveIntensity:.17,side:THREE.DoubleSide}),
     dark:new THREE.MeshStandardMaterial({color:0x081217,metalness:.25,roughness:.72,emissive:0x07151b,emissiveIntensity:.22}),
@@ -26,7 +35,9 @@ export function createAstraCabin(pulse=false){
     amber:new THREE.MeshBasicMaterial({color:0xb78843,toneMapped:false}),
   };
   type Surface=keyof typeof materials;
-  if(pulse){materials.shell.color.set(0x30213f);materials.shell.emissive.set(0x251638);materials.cyan.color.set(0x9c83dc);materials.amber.color.set(0x83c6d2);}
+  materials.shell.color.set(ship.color).multiplyScalar(.65);
+  materials.shell.emissive.set(ship.color);
+  materials.cyan.color.set(ship.accent);
   const batches=new Map<Surface,THREE.BufferGeometry[]>();
   const add=(geometry:THREE.BufferGeometry,surface:Surface,position:readonly number[]=[0,0,0],rotation:readonly number[]=[0,0,0])=>{
     const matrix=new THREE.Matrix4().compose(new THREE.Vector3(position[0],position[1],position[2]),new THREE.Quaternion().setFromEuler(new THREE.Euler(rotation[0],rotation[1],rotation[2])),new THREE.Vector3(1,1,1));
@@ -57,8 +68,27 @@ export function createAstraCabin(pulse=false){
     box([.14,.21,1.35],[side*.7,.38,-.08],"dark");
     box([.18,.055,1.27],[side*.68,.51,-.04],"shell");
     rail([[side*.7,.57,.82],[side*.73,.67,-.5],[side*.5,.68,-1.4]],.036);
-    rail([[side*.7,.57,.75],[side*.78,1.35,.48],[side*.65,1.96,-.28],[side*.56,1.3,-1.05],[side*.45,.66,-1.32]],.025);
-    for(let i=0;i<4;i++)box([.012,.09,.055],[side*.775,.45,-.25+i*.16],"metal");
+    // Canopy bows and recessed fibre-optic seams follow the hull's profile.
+    const bow=[[side*.7,.57,.75],[side*.78,1.35,.48],[side*span,height,-.28],
+      [side*span,1.37,-.86],[side*(span-.12),.88,-1.12],[side*.46,.66,-1.32]];
+    rail(bow,gauge);
+    rail(bow.map(([x,y,z])=>[x-side*gauge*.82,y,z+gauge*.42]),gauge*.14,"cyan");
+    if(ship.id==="pulse-wraith"||ship.id==="titan-forge")
+      rail(bow.map(([x,y,z])=>[x+side*.045,y,z+.13]),gauge*.48,"metal");
+    const rim=[[side*.73,.68,.36],[side*.778,.705,-.45],[side*.754,.765,-.91],[side*.39,.87,-1.28],[side*.24,.89,-1.25]];
+    rail(rim,.056,"dark");
+    rail(rim.map(([x,y,z])=>[x,y+.05,z]),.009,"cyan");
+    const rot=[-.42,-side*sweep,0];
+    const orient=new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot));
+    const wing=(x:number,y:number,z:number)=>new THREE.Vector3(side*x,y,z).applyQuaternion(orient).add(new THREE.Vector3(side*.46,.85,-1.05)).toArray();
+    add(plate(.32,.15,.13),"shell",wing(0,0,0),rot);
+    add(plate(.265,.106,.016),"dark",wing(0,0,.009),rot);
+    for(let j=0;j<vents;j++){
+      const x=(j-(vents-1)*.5)*.215/vents;
+      box([.115/vents,.073,.014],wing(x,0,.023),"metal",rot);
+      box([.09/vents,.018,.014],wing(x,.027,.031),j===vents-1?"amber":"cyan",rot);
+    }
+      for(let i=0;i<4;i++)box([.012,.09,.055],[side*.775,.45,-.25+i*.16],"metal");
   }
   rail([[-.45,.66,-1.32],[0,.64,-1.47],[.45,.66,-1.32]],.035);
   // Seat, rear bulkhead and console supports close views down, to the sides and behind.
@@ -79,10 +109,30 @@ export function createAstraCabin(pulse=false){
     for(let i=0;i<5;i++)box([.025,.009,.01],local(-w*.36+i*w*.18,-h/2-.032,.001),i===0?"cyan":"metal",spec.rotation);
     box([w*.55,.006,.008],local(0,h/2+.032,.001),kind==="speed"?"cyan":"amber",spec.rotation);
   }
+  // Recessed steering column and dashboard spine.
+  rail([[0,.85,-.48],[0,.773,-.72],[0,.61,-.88],[0,.48,-1.15]],.055,"rubber");
+  rail([[-.68,.62,-.83],[0,.64,-1.08],[.68,.62,-.83]],.084,"dark");
   // Port-side auxiliary switch bank; no floating geometry above the windscreen.
+  // Analog auxiliary gauges with graduated scales and contrasting needles.
+  for(const side of [-1,1]){
+    const angle=new THREE.Euler(-.36,.39,0);
+    const local=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z).applyEuler(angle).add(new THREE.Vector3(-.478,.77,-.89)).toArray();
+    const x=side*.069;
+    for(const [r,z,m] of [[.069,0,"metal"],[.062,.007,"dark"]] as const)
+      add(new THREE.CylinderGeometry(r,r,.016,24),m,local(x,0,z),[angle.x+Math.PI/2,angle.y,0]);
+    for(let i=0;i<13;i++){
+      const a=i*Math.PI/8-.78;
+      box([.005,.005,.006],local(x+.05*Math.cos(a),.05*Math.sin(a),.018),i<3?"amber":"cyan");
+    }
+    const needle=new THREE.Vector3(.02*side,.016,0).applyEuler(angle);
+    const g=new THREE.CylinderGeometry(.002,.003,.052,6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),needle.normalize()));
+    add(g,"amber",local(x+.02*side,.016,.021));
+  }
+  add(plate(.31,.16,.07),"shell",[-.478,.77,-.91],[-.36,.39,0]);
   add(plate(.29,.2,.07),"shell",[-.57,.65,-.75],[-.4,.35,0]);
   for(let i=0;i<3;i++){box([.043,.023,.04],[-.65+i*.075,.68,-.71],"metal",[-.4,.35,0]);box([.024,.005,.008],[-.65+i*.075,.706,-.724],i===2?"amber":"cyan");}
   // Merge static detail by material: six draw calls, no cockpit point lights or shadow passes.
-  for(const [surface,geometries] of batches){const merged=mergeGeometries(geometries,false);if(!merged)throw new Error("Astra cabin geometry merge failed");const mesh=new THREE.Mesh(merged,materials[surface]);mesh.name=`astra-cabin-${surface}`;cabin.add(mesh);geometries.forEach(geometry=>geometry.dispose());}
+  for(const [surface,geometries] of batches){const merged=mergeGeometries(geometries,false);if(!merged)throw new Error("Astra cabin geometry merge failed");const mesh=new THREE.Mesh(merged,materials[surface]);mesh.name=ship.id+"-cabin-"+surface;cabin.add(mesh);geometries.forEach(geometry=>geometry.dispose());}
   return cabin;
 }

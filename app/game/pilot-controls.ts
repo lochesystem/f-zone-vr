@@ -3,22 +3,37 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Neutral cockpit pose, measured in the pilot rig rather than the animated cockpit.
 export const PILOT_CABIN_LIFT=.1;
-export const WHEEL_POSE={position:[0,.79,-.35],rotation:[-.18,0,0],radius:.235,maxAngle:.68} as const;
-type Hand={id:number;position:THREE.Vector3;snap:number;tracked:boolean};
+export const WHEEL_POSE={position:[0,.86,-.39],rotation:[-.18,0,0],radius:.235,maxAngle:.68} as const;
+type Hand={id:number;position:THREE.Vector3;snap:number;tracked:boolean;side?:number};
 const wrap=(v:number)=>Math.atan2(Math.sin(v),Math.cos(v));
+export function nearHandle(hand:Hand,angle:number){
+  const {x,y,z}=hand.position;
+  const side=hand.side??(x<0?-1:1);
+  return hand.tracked&&Math.hypot(x-side*WHEEL_POSE.radius*Math.cos(angle),y-side*WHEEL_POSE.radius*Math.sin(angle))<.19&&Math.abs(z)<.23;
+}
 export class WheelGrip {
+  private lastRequest=0;
   angle=0;held=new Set<number>();
   private previous=new Map<number,boolean>();private anchors=new Map<number,{polar:number;travel:number;wheel:number}>();
+  disconnect(id:number){
+    this.previous.delete(id);
+    this.anchors.delete(id);
+    if(this.held.delete(id)&&this.held.size===1){
+      const remaining=this.anchors.get([...this.held][0])!;
+      remaining.wheel=this.lastRequest-remaining.travel;
+    }
+  }
   reset(){this.angle=0;this.held.clear();this.previous.clear();this.anchors.clear();}
-  update(hands:Hand[],dt:number,enabled=true):number|null{
+  update(hands:Hand[],_dt:number,enabled=true):number|null{
     if(!enabled){this.reset();for(const h of hands)this.previous.set(h.id,h.snap>.55);return null;}
+    const before=new Set(this.held);
     const ids=new Set(hands.map(h=>h.id));
     for(const id of this.held)if(!ids.has(id)){this.held.delete(id);this.anchors.delete(id);}
     for(const hand of hands){const pressed=hand.snap>(this.previous.get(hand.id)?.35:.65),fresh=pressed&&!this.previous.get(hand.id);this.previous.set(hand.id,pressed);
-      const p=hand.position,theta=Math.atan2(p.y,p.x),radius=Math.hypot(p.x,p.y),near=Math.abs(radius-WHEEL_POSE.radius)<.16&&Math.abs(p.z)<.24;
+      const p=hand.position,theta=Math.atan2(p.y,p.x),radius=Math.hypot(p.x,p.y),near=nearHandle(hand,this.angle);
       if(!hand.tracked){this.held.delete(hand.id);this.anchors.delete(hand.id);continue;}
       if(fresh&&this.held.has(hand.id)){this.held.delete(hand.id);this.anchors.delete(hand.id);continue;}
-      if(!this.held.has(hand.id)){if(fresh&&near&&Math.abs(Math.cos(theta-this.angle))>.5){let reference=this.angle;if(this.held.size){reference=0;for(const id of this.held){const anchor=this.anchors.get(id)!;reference+=anchor.wheel+anchor.travel;}reference/=this.held.size;}this.held.add(hand.id);this.anchors.set(hand.id,{polar:theta,travel:0,wheel:reference});}continue;}
+      if(!this.held.has(hand.id)){if(fresh&&near){let reference=this.angle;if(this.held.size){reference=0;for(const id of this.held){const anchor=this.anchors.get(id)!;reference+=anchor.wheel+anchor.travel;}reference/=this.held.size;}this.held.add(hand.id);this.anchors.set(hand.id,{polar:theta,travel:0,wheel:reference});}continue;}
       const anchor=this.anchors.get(hand.id)!;
       // Integrate physical travel, never the clamped visual angle: overshooting a stop
       // must not move the neutral reference when the hands return.
@@ -26,16 +41,32 @@ export class WheelGrip {
       else{anchor.travel=0;anchor.wheel=this.angle;}anchor.polar=theta;
     }
     if(this.held.size){
+      // If one hand leaves, keep the pair's last steering reference,
+      // even if the two wrists had not turned by exactly the same amount.
+      if(before.size===2&&this.held.size===1){
+        const remaining=this.anchors.get([...this.held][0])!;
+        remaining.wheel+=this.lastRequest-(remaining.wheel+remaining.travel);
+      }
       let sum=0;for(const id of this.held){const anchor=this.anchors.get(id)!;sum+=anchor.wheel+anchor.travel;}
-      const requested=sum/this.held.size;this.angle=Math.abs(requested)<1e-8?0:THREE.MathUtils.clamp(requested,-WHEEL_POSE.maxAngle,WHEEL_POSE.maxAngle);
+      const requested=sum/this.held.size;this.lastRequest=requested;this.angle=Math.abs(requested)<1e-8?0:THREE.MathUtils.clamp(requested,-WHEEL_POSE.maxAngle,WHEEL_POSE.maxAngle);
       return this.angle===0?0:-this.angle/WHEEL_POSE.maxAngle;
     }
-    this.angle*=Math.exp(-8*Math.max(0,dt));return null;
+    this.angle=0;return null;
   }
 }
 
 /** The ship's animated yaw/roll and the yoke's rotation are output, never input. */
-export function wheelInputFrame(rig:THREE.Object3D,mount:THREE.Object3D){rig.updateWorldMatrix(true,false);mount.updateMatrix();return new THREE.Matrix4().multiplyMatrices(rig.matrixWorld,mount.matrix);}
+export function wheelInputFrame(cabin:THREE.Object3D,mount:THREE.Object3D){
+  cabin.updateMatrix();mount.updateMatrix();
+  return new THREE.Matrix4().multiplyMatrices(cabin.matrix,mount.matrix);
+}
+
+/** Both branches share the pilot rig. Cancel that common ancestor instead of
+ * sampling two world matrices that can belong to different XR frames. */
+export function gripToWheel(origin:THREE.Object3D,cabin:THREE.Object3D,mount:THREE.Object3D){
+  origin.updateMatrix();
+  return wheelInputFrame(cabin,mount).invert().multiply(origin.matrix);
+}
 
 function batched(name:string,build:(add:(g:THREE.BufferGeometry,material:number,p:number[],r?:number[])=>void)=>void){
   const group=new THREE.Group();group.name=name;const batches:THREE.BufferGeometry[][]=[[],[],[]];
@@ -46,30 +77,119 @@ function batched(name:string,build:(add:(g:THREE.BufferGeometry,material:number,
 
 function armorBox(w:number,h:number,d:number){const x=w/2,y=h/2,c=Math.min(.008,h*.2,w*.15),shape=new THREE.Shape();shape.moveTo(-x+c,-y);shape.lineTo(x-c,-y);shape.lineTo(x,-y+c);shape.lineTo(x,y-c);shape.lineTo(x-c,y);shape.lineTo(-x+c,y);shape.lineTo(-x,y-c);shape.lineTo(-x,-y+c);shape.closePath();const g=new THREE.ExtrudeGeometry(shape,{depth:d,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.003,bevelThickness:.003});g.translate(0,0,-d/2);return g;}
 
-/** Stylized controller-driven pilot glove, not optical finger tracking. */
-export function createPilotGlove(left=false){const side=left?1:-1;const glove=batched(left?'pilot-glove-left':'pilot-glove-right',add=>{
-  add(armorBox(.075,.044,.086),0,[0,0,-.02]);
-  add(armorBox(.078,.013,.06),1,[0,.027,-.025]);
-  add(armorBox(.071,.052,.04),0,[0,-.004,.044]);
-  add(armorBox(.074,.009,.016),2,[0,.029,.042]);
-  for(let i=0;i<4;i++){const x=(i-1.5)*.019;add(new THREE.CapsuleGeometry(.009,.031,3,6),0,[x,-.011,-.073],[Math.PI/2-.3,0,0]);add(new THREE.CapsuleGeometry(.009,.023,3,6),1,[x,-.034,-.065],[.25,0,0]);}
-  add(new THREE.CapsuleGeometry(.014,.039,3,7),0,[side*.046,-.018,-.025],[.5,0,side*-.55]);
-  add(armorBox(.017,.008,.021),2,[side*.017,.037,-.024]);
-});glove.userData.baseHand=left?'left':'right';setPilotGloveHandedness(glove,left?'left':'right');return glove;}
-
-/** Keep XR positions untouched: only mirror the shell to match the reported hand. */
-export function setPilotGloveHandedness(glove:THREE.Group,hand:string){glove.scale.x=hand===glove.userData.baseHand?1:-1;glove.userData.handedness=hand;glove.name=`pilot-glove-${hand}`;}
-
-export function mountPilotGlove(glove:THREE.Group,grip:THREE.Group,rotor:THREE.Group,snapped:boolean){
-  const parent=snapped?rotor:grip;if(glove.parent!==parent)parent.add(glove);
-  glove.position.set(snapped?(glove.userData.handedness==='left'?-.235:.235):0,0,snapped?.035:0);glove.quaternion.identity();
+/** A curled flight glove, built in grip space. The handle runs along local Y.
+ * Mirror the shell only, never the controller or the tracking reference. */
+export function createPilotGlove(left=false){
+  const s=left?1:-1;
+  const glove=batched('pilot-glove',add=>{
+    const pad=(x:number,y:number,z:number,w:number,h:number,d:number,m=0,angle=0)=>{
+      const g=new THREE.SphereGeometry(1,12,7);
+      g.scale(w,h,d);add(g,m,[s*x,y,z],[0,s*angle,0]);
+    };
+    // Palm, metacarpals, layered dorsal plate and pressure suit gauntlet.
+    pad(-.033,0,.013,.023,.053,.046);
+    pad(-.021,-.004,.04,.035,.048,.033);
+    add(armorBox(.016,.076,.044),1,[-s*.052,0,.016],[0,-s*.23,0]);
+    for(let j=-1;j<=1;j++)add(armorBox(.007,.006,.022),0,[-s*.062,.016*j,.016],[0,-s*.23,.12*s]);
+    for(const [z,r1,r2,length,m] of [[.068,.039,.046,.05,0],[.09,.048,.049,.012,1],[.102,.05,.05,.006,2],[.133,.049,.056,.056,0],[.16,.057,.057,.009,1],[.215,.054,.061,.11,0]]){
+      add(new THREE.CylinderGeometry(r2,r1,length,14),m,[-s*(.008+z*.31),-.008-z*.16,z],[1.72,0,s*.3]);
+    }
+    add(armorBox(.054,.012,.039),1,[-s*.05,.024,.13],[.16,-s*.3,0]);
+    add(armorBox(.027,.004,.013),0,[-s*.05,.033,.13],[.16,-s*.3,0]);
+    // Four independent curved fingers with articulated knuckle guards.
+    for(let i=0;i<4;i++){
+      const y=.033-i*.022,short=i===3?.005:0;
+      const points=[[-.038,.006],[-.038,-.023],[-.016,-.041],[.013-short,-.039],[.033-short,-.017]];
+      const path=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(s*x,y,z)));
+      add(new THREE.TubeGeometry(path,11,.0108-short*.2,7),0,[0,0,0]);
+      pad(.032-short,y,-.017,.011,.01,.012);
+      pad(-.042,y,-.018,.012,.0105,.016,1,-.2);
+      pad(-.023,y,-.039,.014,.009,.007,1,-.43);
+    }
+    // Opposing thumb crosses the inside of the rim.
+    pad(.02,.019,.038,.026,.024,.016,0,.43);
+    pad(.048,.031,.014,.016,.016,.032,0,-.39);
+    pad(.054,.033,-.009,.013,.014,.019,1,.2);
+    pad(.043,.033,.028,.015,.017,.008,1,.52);
+  });
+  glove.userData.baseHand=left?'left':'right';
+  setPilotGloveHandedness(glove,glove.userData.baseHand);
+  return glove;
 }
 
-export function createPilotWheel(){const mount=new THREE.Group();mount.name='pilot-wheel-mount';mount.position.set(...WHEEL_POSE.position);mount.rotation.set(...WHEEL_POSE.rotation);
-  const rotor=batched('pilot-wheel',add=>{add(new THREE.TorusGeometry(WHEEL_POSE.radius,.022,7,40,Math.PI*1.2),0,[0,0,0],[0,0,Math.PI*.9]);
-    for(const side of [-1,1]){add(new THREE.BoxGeometry(.13,.045,.036),1,[side*.125,-.015,0],[0,0,side*.18]);add(new THREE.CapsuleGeometry(.032,.078,3,8),0,[side*.223,.005,.01]);add(new THREE.BoxGeometry(.025,.012,.012),2,[side*.226,.033,.039]);}
-    add(new THREE.BoxGeometry(.105,.075,.05),0,[0,-.015,0]);add(new THREE.BoxGeometry(.027,.009,.007),2,[0,.006,.029]);add(new THREE.BoxGeometry(.025,.009,.007),1,[0,.035,.029]);
-  });mount.add(rotor);return {mount,rotor};}
+export function setPilotGloveHandedness(glove:THREE.Group,hand:string){
+  glove.scale.x=hand===glove.userData.baseHand?1:-1;
+  glove.userData.handedness=hand;glove.name='pilot-glove-'+hand;
+}
+
+export function mountPilotGlove(glove:THREE.Group,grip:THREE.Group,rotor:THREE.Group,snapped:boolean){
+  const parent=snapped?rotor:grip;
+  if(glove.parent!==parent)parent.add(glove);
+  glove.position.set(snapped?(glove.userData.handedness==='left'?-1:1)*WHEEL_POSE.radius:0,0,0);
+  glove.quaternion.identity();
+}
+
+/** Open-top race yoke leaves a sight line to the central telemetry panel. */
+export function createPilotWheel(){
+  const mount=new THREE.Group();mount.name='pilot-wheel-mount';
+  mount.position.set(...WHEEL_POSE.position);mount.rotation.set(...WHEEL_POSE.rotation);
+  const rotor=batched('pilot-wheel',add=>{
+    const dial=(x:number,y:number,z:number,r:number,d:number,m:number,n=12)=>
+      add(new THREE.CylinderGeometry(r,r,d,n),m,[x,y,z],[Math.PI/2,0,0]);
+    // Recessed hub, splined boss, central arrow and index marks.
+    dial(0,0,-.086,.039,.15,0);
+    dial(0,0,-.008,.068,.055,0,8);
+    dial(0,0,.023,.052,.011,1,8);
+    dial(0,0,.031,.044,.009,0,8);
+    add(new THREE.TorusGeometry(.036,.002,5,32),2,[0,0,.036]);
+    for(const side of [-1,1]){
+      const x=side*WHEEL_POSE.radius;
+      add(armorBox(.011,.039,.006),2,[side*.01,0,.036],[0,0,side*.5]);
+      // Lower carbon bridge, machined spokes and inlaid switches.
+      const bridge=[[0,-.045],[.083,-.119],[.173,-.125],[.221,-.095],[.235,-.054]];
+      const spline=new THREE.CatmullRomCurve3(bridge.map(([a,b])=>new THREE.Vector3(side*a,b,-.014)));
+      add(new THREE.TubeGeometry(spline,16,.015,8),0,[0,0,0]);
+      add(new THREE.TubeGeometry(spline,16,.003,5),2,[0,0,.014]);
+      add(armorBox(.169,.053,.032),0,[side*.13,-.006,0],[0,0,side*.1]);
+      add(armorBox(.129,.012,.012),1,[side*.126,-.025,.018],[0,0,side*.1]);
+      add(armorBox(.055,.088,.025),0,[side*.176,.016,.005],[0,0,-side*.14]);
+      for(let i=0;i<4;i++)add(armorBox(.007,.012,.005),i===3?1:2,[side*(.082+.015*i),.002,.018],[0,0,side*-.22]);
+      for(const y of [-.004,.033]){
+        dial(side*.174,y,.022,.015,.009,1);
+        dial(side*.174,y,.029,.011,.008,y>0?2:0);
+      }
+      add(new THREE.CylinderGeometry(.029,.03,.178,16),0,[x,0,0]);
+      for(let i=-4;i<=4;i++)add(new THREE.TorusGeometry(.029,.0016,4,16),0,[x,i*.014,0],[Math.PI/2,0,0]);
+      for(const end of [-1,1]){
+        add(new THREE.CylinderGeometry(.035,.035,.021,12),1,[x,end*.086,0]);
+        add(new THREE.CylinderGeometry(.032,.032,.012,12),0,[x,end*.102,0]);
+      }
+    }
+    add(armorBox(.012,.018,.01),2,[0,.054,.021]);
+  });
+  const targets=[-1,1].map(side=>{
+    const ring=new THREE.Mesh(new THREE.CylinderGeometry(.033,.033,.009,16),new THREE.MeshBasicMaterial({toneMapped:false}));
+    ring.position.set(side*WHEEL_POSE.radius,.071,0);
+    rotor.add(ring);return ring;
+  });
+  mount.add(rotor);
+  return {mount,rotor,targets};
+}
+
+export function tintPilotGear(group:THREE.Group,accent:string){
+  const light=group.children[2] as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
+  light.material.color.set(accent);
+}
+
+/** Apply the instantaneous command to the body, retaining simulated heading.
+ * Camera and XR tracking space are deliberately outside both objects. */
+export function poseVrCockpit(ship:THREE.Group,cockpit:THREE.Group,steer:number,heading:number){
+  const yaw=-heading*.58-steer*.035,roll=-steer*.085;
+  ship.rotation.set(0,yaw,roll);
+  cockpit.rotation.copy(ship.rotation);
+  // The loaded hull is anchored behind the pilot. Rotate around the same pivot.
+  cockpit.position.set(0,-.02,-.62).applyQuaternion(ship.quaternion).add(ship.position);
+}
 
 /** Ship-local cannon origin. No head or controller pose enters this calculation. */
 export function shipCannonPose(matrix:THREE.Matrix4,side=1){const origin=new THREE.Vector3(side*.62,.48,-2.65).applyMatrix4(matrix);const direction=new THREE.Vector3(0,0,-1).transformDirection(matrix);return {origin,direction};}
