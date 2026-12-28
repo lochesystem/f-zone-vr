@@ -62,3 +62,22 @@ test("late GLB cannot repopulate a discarded preview", async () => {
     assert.equal(root.children.length,2);
   }
 });
+
+test("rival switches to one distant mesh without changing target, shield or pose", async()=>{
+  const {updateRivalDetail}=await import('../app/game/fleet.ts');
+  for(const {id} of SHIPS){
+    const root=new THREE.Group(),hull=new THREE.Group(),shield=new THREE.Group();
+    root.userData.shipId=id;
+    hull.name=id+'-hull';
+    root.add(hull,shield);
+    root.position.set(1,2,3);
+    for(const range of [80,20,120,12]){
+      updateRivalDetail(root,range**2);
+      assert.equal(root.children.length,3);
+      assert.equal(hull.visible,range<48);
+      assert.equal(root.children[2].visible,!hull.visible);
+      assert.ok(shield.visible);
+      assert.deepEqual(root.position.toArray(),[1,2,3]);
+    }
+  }
+});

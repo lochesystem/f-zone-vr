@@ -1,6 +1,11 @@
 import type { WeaponId,WeaponSlot } from "./types";
 
 export const STARTING_LIVES=3;
+export const STORY_LIVES=5;
+// Shared by the entire grid, including bullets within a burst.
+export function attackInterval(story:boolean,chapter:number,meters=14400){
+  return story ? (14-Math.min(4,Math.max(0,chapter)))*Math.max(1,meters/14400) : 2;
+}
 export const MACHINE_GUN_AMMO=20;
 export const SHIELD_HITS=2;
 export const WEAPON_RESPAWN_SECONDS=7;

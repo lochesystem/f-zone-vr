@@ -15,12 +15,12 @@ Jogo original de corrida antigravitacional para navegador e Meta Quest 3. Pilote
 - Cinco circuitos longos, com quatro voltas, saltos, elevação e setores magnéticos.
 - Seleção de pista com turntable 3D produzido pela geometria real do percurso, inclusive no VR.
 - Modos História, Arcade e Cup; a História percorre as cinco pistas em ordem até Cloudline Metro e VS está planejado.
-- Cinco rivais, colisão entre naves, vácuo, barreiras e ranking.
+- História e Cup com 19 rivais em cinco filas, colisão entre naves, vácuo, barreiras e ranking.
 - Nitro finito e áreas laterais de recarga.
 - Cerca de 80% de todas as pistas possui borda aberta: sair do asfalto provoca uma queda, consome uma vida e restaura a nave após um segundo.
 - Arma na mão direita por padrão, com modo canhoto persistente disponível nas opções da tela e do VR.
 - Rastros animados de plasma nos escapamentos, com partículas que fluem e se dissipam; durante o nitro, o fluxo fica mais longo, luminoso e turbulento.
-- Caixas holográficas com metralhadora, míssil teleguiado e escudo; combate com três vidas e renascimento.
+- Caixas holográficas com metralhadora, míssil teleguiado e escudo; combate com cinco vidas no História e três nos demais modos, com renascimento.
 - Minimapa com oponentes, cronômetro, posição e resultado final.
 - Música, motor procedural, efeitos e mix independente de volumes.
 - Deploy automático no GitHub Pages.
@@ -211,3 +211,11 @@ Na tela em paisagem, a câmera acompanha a nave a 7,95 m atrás e 4,65 m acima d
 A cabine VR usa o modelo `public/models/cockpit.glb`. A célula, o assoalho e o painel são comuns. Cada nave seleciona sua armação e acabamento. O eixo móvel e a coluna fixa compartilham o pivô do volante, enquanto a origem do headset e a referência de leitura dos controles ficam independentes. O mostrador esquerdo indica o ângulo do volante, a aceleração e o freio.
 
 Para regenerar o modelo com Blender 4.3, execute `blender -b -t 4 -P scripts/build-cockpit.py` na raiz. A variável opcional `FZONE_BLEND` aceita um caminho absoluto para salvar a cena editável antes de combinar as peças. Ao alterar a geometria, mantenha as medidas dos instrumentos e da coluna em sincronia com `ASTRA_DISPLAYS` e `WHEEL_POSE`. O jogo carrega a cabine ao entrar em VR e conserva a versão simples se o download falhar.
+
+### Pelotão de 20 e menus no Quest
+
+História e Cup incluem o jogador e outros 19 pilotos, distribuídos pelos cinco modelos. Os dois adversários da frente podem usar nitro para ultrapassar. O grupo mais lento volta a aparecer quando os líderes dão uma volta de vantagem. Os modelos distantes usam uma malha simplificada e os efeitos de propulsão ficam restritos às naves próximas. O Arcade continua solo.
+
+No História, cada prova começa com cinco vidas. Os rivais evitam fechar a linha do jogador e compartilham um intervalo entre disparos contra ele. Esse intervalo aumenta em provas mais longas. A partir da segunda volta, quem cruza a linha sem escudo recebe uma carga. As quedas continuam custando uma vida, mesmo com escudo.
+
+No VR, aponte e use o gatilho ou selecione com o analógico e confirme com A. Em Opções, use cima e baixo para navegar e esquerda e direita para ajustar. B volta. O menu de pausa mostra posição, volta e tempo da prova.

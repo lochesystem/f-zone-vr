@@ -88,3 +88,51 @@ export async function attachHull(root: THREE.Group, id: string, interior: boolea
     sentinel?.removeEventListener("dispose", cancel);
   }
 }
+
+// Distant rivals share a single vertex-coloured mesh per hull design.
+// Keep the same roots for targeting, collisions and respawn at both distances.
+const distantHulls=new Map<string,THREE.BufferGeometry>();
+const detailPairs=new WeakMap<THREE.Group,{near:THREE.Object3D;far:THREE.Mesh}>();
+function distantHull(id:string){
+  const existing=distantHulls.get(id);
+  if(existing)return existing;
+  const variant=["astra-v9","kestrel-rx","titan-forge","pulse-wraith","vanta-grip"].indexOf(id);
+  const paint=[0x1298a4,0xaa3577,0xf18722,0x8854bc,0x4eb77d][variant]??0x12babc;
+  const positions:number[]=[],colors:number[]=[];
+  const point=(x:number,y:number,z:number,color:number)=>{
+    positions.push(x,y,z);
+    const c=new THREE.Color(color);
+    colors.push(c.r,c.g,c.b);
+  };
+  const width=variant===2?2.58:variant===1?1.92:2.32;
+  for(const side of [-1,1]){
+    const w=side*width;
+    point(0,.52,-3,paint);point(w,.25,1.6,paint);point(0,.88,2.3,0xedffff);
+    point(0,.52,-3,paint);point(w,.25,1.6,paint);point(0,-.24,2.3,0x344756);
+    point(0,.88,2.3,0xeaf1ff);point(w,.25,1.6,paint);point(0,-.24,2.3,0x283d50);
+    point(0,1.14,.25,0x152340);point(0,.52,-2.2,0x386486);point(.73*side,.48,.65,0x192538);
+    for(let i=0;i<8;i++){
+      point(side,.32,3.45,paint);
+      for(const a of [i*Math.PI/4,(i+1)*Math.PI/4])
+        point(side+.4*Math.sin(a),.32+.4*Math.cos(a),2.04,0x8bffff);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  distantHulls.set(id,geo);
+  return geo;
+}
+export function updateRivalDetail(root:THREE.Group,rangeSquared:number){
+  let pair=detailPairs.get(root);
+  if(!pair){
+    const near=root.getObjectByName(root.userData.shipId+"-hull");
+    if(!near)return;
+    const far=new THREE.Mesh(distantHull(root.userData.shipId),
+      new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+    root.add(far);
+    pair={near,far};detailPairs.set(root,pair);
+  }
+  pair.near.visible=rangeSquared<=48**2;
+  pair.far.visible=!pair.near.visible;
+}

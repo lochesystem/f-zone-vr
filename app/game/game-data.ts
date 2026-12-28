@@ -38,4 +38,6 @@ export const STORY_EVENTS:StoryEvent[]=[
 
 export function storyTrackId(eventIndex:number){const safeIndex=Math.max(0,Math.min(STORY_EVENTS.length-1,Math.round(eventIndex)));return STORY_EVENTS[safeIndex]?.trackId??TRACKS[0].id;}
 
-export const RIVAL_NAMES=["Nyx Calder","Juno Vale","Rook Mercer","Iris Kade","Sol Renn"];
+export const RIVAL_NAMES=["Nyx Calder","Juno Vale","Rook Mercer","Iris Kade","Sol Renn",
+  "Maya Flux","Teo Vega","Kira Sol","Dante Cruz","Zara Lin","Axel Reed","Lua Voss",
+  "Kai Sena","Nina Ray","Vic Torres","Noa Sato","Ari Luna","Leo Nox","Yara Luz"];
