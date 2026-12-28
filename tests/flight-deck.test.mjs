@@ -6,7 +6,8 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {SHIPS} from '../app/game/game-data.ts';
 import {ASTRA_DISPLAYS} from '../app/game/astra-cabin.ts';
 import {buildDeck} from '../app/game/flight-deck.ts';
-import {createPilotWheel,poseVrCockpit,WHEEL_POSE} from '../app/game/pilot-controls.ts';
+import {PilotArms} from "../app/game/pilot-hands.ts";
+import {createPilotGlove,mountPilotGlove,createPilotWheel,poseVrCockpit,WHEEL_POSE} from '../app/game/pilot-controls.ts';
 
 const data=await readFile(new URL('../public/models/cockpit.glb',import.meta.url));
 const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer,'');
@@ -51,17 +52,36 @@ test('steering spindle stays seated in its bearing through lock, yaw and reversa
   }
 });
 
-test('sleeves follow the wrists without dragging elbows around the wheel',()=>{
-  const {mount,sleeves}=createPilotWheel();
-  for(const side of [-1,1]){
-    for(const angle of [-.68,0,.68]){
-      sleeves.count=0;
-      sleeves.follow(mount,angle,side);
-      mount.updateMatrixWorld(true);
-      const pose=new THREE.Matrix4();
-      sleeves.getMatrixAt(0,pose);
-      const elbow=sleeves.localToWorld(point(0,1,0).applyMatrix4(pose));
-      assert.ok(elbow.distanceTo(point(side*.356,.61,.14))<1e-6);
-    }
-  }
+test('arms meet at the elbow and stay attached through snap, turns and release',()=>{
+ for(const side of [-1,1]){
+   const rig=new THREE.Group(),arms=new PilotArms(),{mount,rotor}=createPilotWheel();
+   const grip=new THREE.Group(),glove=createPilotGlove(side<0);
+   rig.add(arms,mount,grip);
+   grip.position.set(side*.2,1.17,-.34);
+   grip.rotation.x=1.1;
+   const original=grip.quaternion.clone();
+   mount.position.y+=.1;
+   let last;
+   for(const angle of [null,-.68,0,.68,null]){
+     const held=angle!==null,height=held?1.28:1.5;
+     rotor.rotation.z=angle??0;
+     mountPilotGlove(glove,grip,rotor,held);
+     arms.count=0;
+     arms.follow(glove,held,height);
+     rig.updateMatrixWorld(true);
+     assert.equal(arms.count,2);
+     const fore=new THREE.Matrix4(),upper=new THREE.Matrix4();
+     arms.getMatrixAt(0,fore);
+     arms.getMatrixAt(1,upper);
+     const wrist=point(side*.026,-.009,.061).applyMatrix4(glove.matrixWorld);
+     assert.ok(wrist.distanceTo(point().applyMatrix4(fore))<1e-6);
+     const elbow=point(0,1,0).applyMatrix4(fore);
+     assert.ok(elbow.distanceTo(point(0,1,0).applyMatrix4(upper))<1e-6);
+     assert.ok(point().applyMatrix4(upper).distanceTo(point(side*.202,height-.205,.22))<1e-6);
+     if(last)assert.ok(last.distanceTo(elbow)>.01);
+     last=elbow;
+     if(!held)assert.ok(Math.abs(point(0,0,-1).transformDirection(glove.matrixWorld).y)<.5);
+     assert.ok(grip.quaternion.equals(original));
+   }
+ }
 });

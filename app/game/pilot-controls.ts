@@ -1,3 +1,4 @@
+import { rigFingers } from "./pilot-hands.ts";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -77,7 +78,7 @@ function batched(name:string,build:(add:(g:THREE.BufferGeometry,material:number,
 
 function armorBox(w:number,h:number,d:number){const x=w/2,y=h/2,c=Math.min(.008,h*.2,w*.15),shape=new THREE.Shape();shape.moveTo(-x+c,-y);shape.lineTo(x-c,-y);shape.lineTo(x,-y+c);shape.lineTo(x,y-c);shape.lineTo(x-c,y);shape.lineTo(-x+c,y);shape.lineTo(-x,y-c);shape.lineTo(-x,-y+c);shape.closePath();const g=new THREE.ExtrudeGeometry(shape,{depth:d,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.003,bevelThickness:.003});g.translate(0,0,-d/2);return g;}
 
-/** A curled flight glove, built in grip space. The handle runs along local Y.
+/** An articulated flight glove, built in grip space. The handle runs along local Y.
  * Mirror the shell only, never the controller or the tracking reference. */
 export function createPilotGlove(left=false){
   const s=left?1:-1;
@@ -91,27 +92,13 @@ export function createPilotGlove(left=false){
     pad(-.021,-.004,.04,.035,.048,.033);
     add(armorBox(.016,.076,.044),1,[-s*.052,0,.016],[0,-s*.23,0]);
     for(let j=-1;j<=1;j++)add(armorBox(.007,.006,.022),0,[-s*.062,.016*j,.016],[0,-s*.23,.12*s]);
-    for(const [z,r1,r2,length,m] of [[.068,.039,.046,.05,0],[.09,.048,.049,.012,1],[.102,.05,.05,.006,2],[.133,.049,.056,.056,0],[.16,.057,.057,.009,1]]){
-      add(new THREE.CylinderGeometry(r2,r1,length,14),m,[-s*(.008+z*.31),-.008-z*.16,z],[1.72,0,s*.3]);
-    }
-    add(armorBox(.054,.012,.039),1,[-s*.05,.024,.13],[.16,-s*.3,0]);
-    add(armorBox(.027,.004,.013),0,[-s*.05,.033,.13],[.16,-s*.3,0]);
-    // Four independent curved fingers with articulated knuckle guards.
-    for(let i=0;i<4;i++){
-      const y=.033-i*.022,short=i===3?.005:0;
-      const points=[[-.038,.006],[-.038,-.023],[-.016,-.041],[.013-short,-.039],[.033-short,-.017]];
-      const path=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(s*x,y,z)));
-      add(new THREE.TubeGeometry(path,11,.0108-short*.2,7),0,[0,0,0]);
-      pad(.032-short,y,-.017,.011,.01,.012);
-      pad(-.042,y,-.018,.012,.0105,.016,1,-.2);
-      pad(-.023,y,-.039,.014,.009,.007,1,-.43);
-    }
-    // Opposing thumb crosses the inside of the rim.
-    pad(.02,.019,.038,.026,.024,.016,0,.43);
-    pad(.048,.031,.014,.016,.016,.032,0,-.39);
-    pad(.054,.033,-.009,.013,.014,.019,1,.2);
-    pad(.043,.033,.028,.015,.017,.008,1,.52);
+    pad(.012,.014,.041,.023,.021,.018);
+    add(armorBox(.014,.054,.032),1,[-s*.053,-.003,.038],[0,-s*.27,0]);
+    add(armorBox(.008,.031,.012),2,[-s*.062,.004,.035],[0,-s*.27,0]);
+    add(armorBox(.047,.009,.031),1,[-s*.028,.039,.033],[.17,-s*.2,0]);
+    add(armorBox(.026,.004,.014),2,[-s*.028,.046,.032],[.17,-s*.2,0]);
   });
+  rigFingers(glove,left);
   glove.userData.baseHand=left?'left':'right';
   setPilotGloveHandedness(glove,glove.userData.baseHand);
   return glove;
@@ -127,44 +114,6 @@ export function mountPilotGlove(glove:THREE.Group,grip:THREE.Group,rotor:THREE.G
   if(glove.parent!==parent)parent.add(glove);
   glove.position.set(snapped?(glove.userData.handedness==='left'?-1:1)*WHEEL_POSE.radius:0,0,0);
   glove.quaternion.identity();
-}
-
-// One telescoping sleeve per snapped glove. Work in the stationary mount's
-// coordinates, keeping the forearms out of both tracking and steering input.
-const pitchAxis=new THREE.Vector3(1,0,0);
-const sleeveAxis=new THREE.Vector3(0,1,0);
-const steeringAxis=new THREE.Vector3(0,0,1);
-export class PilotSleeves extends THREE.InstancedMesh<THREE.LatheGeometry,THREE.MeshStandardMaterial>{
-  private pose=new THREE.Object3D();
-  private wrist=new THREE.Vector3();
-  private elbow=new THREE.Vector3();
-  constructor(){
-    const profile=[[0,-.1],[.042,-.06],[.051,0],[.053,.08],[.05,.11],
-      [.055,.14],[.052,.17],[.057,.2],[.06,.32],[.067,.61],[.07,.84],[.068,.92],[.056,1],[0,1.07]];
-    const geometry=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),16);
-    const colors=[];
-    for(let i=0;i<geometry.attributes.position.count;i++){
-      const row=i%profile.length,column=Math.floor(i/profile.length);
-      const tint=new THREE.Color(row===7||row===8?0x56627a:column%8===0?0x303848:0x151e2b);
-      colors.push(tint.r,tint.g,tint.b);
-    }
-    geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
-    super(geometry,new THREE.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.62}),2);
-    this.frustumCulled=false;
-    this.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.count=0;
-  }
-  follow(mount:THREE.Group,angle:number,side:number){
-    this.wrist.set(side*(WHEEL_POSE.radius+.046),-.027,.126).applyAxisAngle(steeringAxis,angle);
-    this.elbow.set(side*.356,.61,.14).sub(mount.position).applyAxisAngle(pitchAxis,-mount.rotation.x);
-    this.pose.position.copy(this.wrist);
-    const direction=this.elbow.sub(this.wrist);
-    this.pose.scale.y=direction.length();
-    this.pose.quaternion.setFromUnitVectors(sleeveAxis,direction.normalize());
-    this.pose.updateMatrix();
-    this.setMatrixAt(this.count++,this.pose.matrix);
-    this.instanceMatrix.needsUpdate=true;
-  }
 }
 
 /** Open-top race yoke leaves a sight line to the central telemetry panel. */
@@ -212,9 +161,8 @@ export function createPilotWheel(){
     targets.setColorAt(index,new THREE.Color(0x405367));
   }
   rotor.add(targets);
-  const sleeves=new PilotSleeves();
-  mount.add(rotor,sleeves);
-  return {mount,rotor,targets,sleeves};
+  mount.add(rotor);
+  return {mount,rotor,targets};
 }
 
 export function tintPilotGear(group:THREE.Group,accent:string){

@@ -1,3 +1,4 @@
+import {animateFingers} from '../app/game/pilot-hands.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -13,13 +14,11 @@ test('tracking loss and menus release snap; discontinuous poses rebase without d
  const w=new WheelGrip();w.update([hand(0)],.01);w.update([hand(0,-.2,0)],.01);assert.equal(w.update([hand(0,-.2,0,false)],.01),null);assert.equal(w.held.size,0);w.update([hand(0)],.01);const angle=w.angle;w.update([hand(0,1,0)],.01);assert.equal(w.angle,angle);assert.equal(w.held.size,1,'tracking jump does not make the wheel escape');assert.equal(w.update([hand(0,1)],.01,false),null);assert.equal(w.held.size,0);
 });
 test('hand shells keep thumbs inside and respect reversed XR connection order',()=>{
- for(const baseLeft of [true,false])for(const actual of ['left','right']){const glove=createPilotGlove(baseLeft);setPilotGloveHandedness(glove,actual);glove.updateMatrixWorld(true);const box=new THREE.Box3();
- // Compare the fingers alone. The gauntlet extends outwards behind the palm.
- for(const mesh of glove.children){
-   const p=mesh.geometry.attributes.position;
-   for(let i=0;i<p.count;i++)if(p.getZ(i)<0)box.expandByPoint(new THREE.Vector3().fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld));
- }
- assert.equal(box.max.x>-box.min.x,actual==='left','thumb points towards the other hand');const grip=new THREE.Group(),rotor=new THREE.Group();grip.position.set(actual==='left'?-.4:.4,1,-.5);grip.add(glove);mountPilotGlove(glove,grip,rotor,true);assert.equal(glove.parent,rotor);assert.equal(Math.sign(glove.position.x),actual==='left'?-1:1);grip.position.set(3,2,1);assert.equal(glove.parent,rotor,'physical grip drift cannot move snapped glove');mountPilotGlove(glove,grip,rotor,false);assert.equal(glove.parent,grip);assert.deepEqual(glove.position.toArray(),[0,0,0]);}
+ for(const baseLeft of [true,false])for(const actual of ['left','right']){const glove=createPilotGlove(baseLeft);setPilotGloveHandedness(glove,actual);glove.updateMatrixWorld(true);
+ const joints=glove.getObjectByName('finger-joints'),tip=new THREE.Matrix4();
+ joints.getMatrixAt(13,tip);
+ const center=new THREE.Vector3().setFromMatrixPosition(tip).applyMatrix4(joints.matrixWorld);
+ assert.equal(Math.sign(center.x),actual==='left'?1:-1,'thumb points towards the other hand');const grip=new THREE.Group(),rotor=new THREE.Group();grip.position.set(actual==='left'?-.4:.4,1,-.5);grip.add(glove);mountPilotGlove(glove,grip,rotor,true);assert.equal(glove.parent,rotor);assert.equal(Math.sign(glove.position.x),actual==='left'?-1:1);grip.position.set(3,2,1);assert.equal(glove.parent,rotor,'physical grip drift cannot move snapped glove');mountPilotGlove(glove,grip,rotor,false);assert.equal(glove.parent,grip);assert.deepEqual(glove.position.toArray(),[0,0,0]);}
 });
 test('wheel produces the same angle at 72 and 120 Hz',()=>{
  const run=hz=>{const w=new WheelGrip();w.update([hand(0)],1/hz);for(let i=1;i<=hz;i++)w.update([hand(0,-.4*i/hz)],1/hz);return w.angle;};assert.ok(Math.abs(run(72)-run(120))<1e-9);
@@ -88,4 +87,23 @@ test('hull and panel follow a reversal on the same frame with a fixed steering c
    assert.ok(cockpit.quaternion.angleTo(ship.quaternion)<1e-7);
    assert.ok(mount.position.equals(center));
  }
+});
+test('trigger, squeeze and thumb inputs move independent chains and release to rest',()=>{
+ const glove=createPilotGlove(true),joints=glove.getObjectByName('finger-joints');
+ const pose=(index,held=false)=>{
+   const buttons=[];
+   if(index!=null)buttons[index]={value:1};
+   animateFingers(glove,buttons,held,1);
+   return Array.from({length:14},(_,i)=>Array.from(joints.instanceMatrix.array.slice(i*16,i*16+16)));
+ };
+ const rest=pose();
+ for(const [input,start,end] of [[0,0,3],[1,3,12],[3,12,14],[4,12,14],[5,12,14]]){
+   const active=pose(input);
+   active.forEach((m,i)=>assert.equal(m.some((v,j)=>v!==rest[i][j]),i>=start&&i<end));
+   assert.deepEqual(pose(),rest);
+ }
+ const held=pose(null,true);
+ assert.notDeepEqual(held,rest);
+ assert.notDeepEqual(pose(0,true),held);
+ assert.deepEqual(pose(),rest);
 });
