@@ -31,6 +31,17 @@ export function prepareHull(template: THREE.Group, interior: boolean) {
     part.material = material;
     // The canopy is an opaque studio material. XR already has its own cockpit.
     if (interior && material.name.startsWith("07 •")) part.visible = false;
+    // Recess the cockpit only in the player hull. The outside shell, rivals
+    // and hangar keep the original monocoque. Cut edges stay inside the walls.
+    if (interior && part.name.startsWith("Monocoque")) {
+      material.onBeforeCompile=shader=>{
+        shader.vertexShader="varying vec3 cellPoint;\n"+shader.vertexShader.replace(
+          "#include <begin_vertex>", "#include <begin_vertex>\ncellPoint=position*.72+vec3(0.,.02,.62);");
+        shader.fragmentShader="varying vec3 cellPoint;\n"+shader.fragmentShader.replace(
+          "#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+          if(abs(cellPoint.x)<.751 && cellPoint.z> -1.36 && cellPoint.z<.82)discard;`);
+      };
+    }
   });
   return { hull, left, right };
 }

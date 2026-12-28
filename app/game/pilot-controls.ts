@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Neutral cockpit pose, measured in the pilot rig rather than the animated cockpit.
 export const PILOT_CABIN_LIFT=.1;
-export const WHEEL_POSE={position:[0,.86,-.39],rotation:[-.18,0,0],radius:.235,maxAngle:.68} as const;
+export const WHEEL_POSE={position:[0,.86,-.39],rotation:[-.39,0,0],radius:.235,maxAngle:.68} as const;
 type Hand={id:number;position:THREE.Vector3;snap:number;tracked:boolean;side?:number};
 const wrap=(v:number)=>Math.atan2(Math.sin(v),Math.cos(v));
 export function nearHandle(hand:Hand,angle:number){
@@ -91,7 +91,7 @@ export function createPilotGlove(left=false){
     pad(-.021,-.004,.04,.035,.048,.033);
     add(armorBox(.016,.076,.044),1,[-s*.052,0,.016],[0,-s*.23,0]);
     for(let j=-1;j<=1;j++)add(armorBox(.007,.006,.022),0,[-s*.062,.016*j,.016],[0,-s*.23,.12*s]);
-    for(const [z,r1,r2,length,m] of [[.068,.039,.046,.05,0],[.09,.048,.049,.012,1],[.102,.05,.05,.006,2],[.133,.049,.056,.056,0],[.16,.057,.057,.009,1],[.215,.054,.061,.11,0]]){
+    for(const [z,r1,r2,length,m] of [[.068,.039,.046,.05,0],[.09,.048,.049,.012,1],[.102,.05,.05,.006,2],[.133,.049,.056,.056,0],[.16,.057,.057,.009,1]]){
       add(new THREE.CylinderGeometry(r2,r1,length,14),m,[-s*(.008+z*.31),-.008-z*.16,z],[1.72,0,s*.3]);
     }
     add(armorBox(.054,.012,.039),1,[-s*.05,.024,.13],[.16,-s*.3,0]);
@@ -129,6 +129,44 @@ export function mountPilotGlove(glove:THREE.Group,grip:THREE.Group,rotor:THREE.G
   glove.quaternion.identity();
 }
 
+// One telescoping sleeve per snapped glove. Work in the stationary mount's
+// coordinates, keeping the forearms out of both tracking and steering input.
+const pitchAxis=new THREE.Vector3(1,0,0);
+const sleeveAxis=new THREE.Vector3(0,1,0);
+const steeringAxis=new THREE.Vector3(0,0,1);
+export class PilotSleeves extends THREE.InstancedMesh<THREE.LatheGeometry,THREE.MeshStandardMaterial>{
+  private pose=new THREE.Object3D();
+  private wrist=new THREE.Vector3();
+  private elbow=new THREE.Vector3();
+  constructor(){
+    const profile=[[0,-.1],[.042,-.06],[.051,0],[.053,.08],[.05,.11],
+      [.055,.14],[.052,.17],[.057,.2],[.06,.32],[.067,.61],[.07,.84],[.068,.92],[.056,1],[0,1.07]];
+    const geometry=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),16);
+    const colors=[];
+    for(let i=0;i<geometry.attributes.position.count;i++){
+      const row=i%profile.length,column=Math.floor(i/profile.length);
+      const tint=new THREE.Color(row===7||row===8?0x56627a:column%8===0?0x303848:0x151e2b);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+    geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+    super(geometry,new THREE.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.62}),2);
+    this.frustumCulled=false;
+    this.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.count=0;
+  }
+  follow(mount:THREE.Group,angle:number,side:number){
+    this.wrist.set(side*(WHEEL_POSE.radius+.046),-.027,.126).applyAxisAngle(steeringAxis,angle);
+    this.elbow.set(side*.356,.61,.14).sub(mount.position).applyAxisAngle(pitchAxis,-mount.rotation.x);
+    this.pose.position.copy(this.wrist);
+    const direction=this.elbow.sub(this.wrist);
+    this.pose.scale.y=direction.length();
+    this.pose.quaternion.setFromUnitVectors(sleeveAxis,direction.normalize());
+    this.pose.updateMatrix();
+    this.setMatrixAt(this.count++,this.pose.matrix);
+    this.instanceMatrix.needsUpdate=true;
+  }
+}
+
 /** Open-top race yoke leaves a sight line to the central telemetry panel. */
 export function createPilotWheel(){
   const mount=new THREE.Group();mount.name='pilot-wheel-mount';
@@ -137,7 +175,7 @@ export function createPilotWheel(){
     const dial=(x:number,y:number,z:number,r:number,d:number,m:number,n=12)=>
       add(new THREE.CylinderGeometry(r,r,d,n),m,[x,y,z],[Math.PI/2,0,0]);
     // Recessed hub, splined boss, central arrow and index marks.
-    dial(0,0,-.086,.039,.15,0);
+    dial(0,0,-.138,.046,.27,0);
     dial(0,0,-.008,.068,.055,0,8);
     dial(0,0,.023,.052,.011,1,8);
     dial(0,0,.031,.044,.009,0,8);
@@ -167,13 +205,16 @@ export function createPilotWheel(){
     }
     add(armorBox(.012,.018,.01),2,[0,.054,.021]);
   });
-  const targets=[-1,1].map(side=>{
-    const ring=new THREE.Mesh(new THREE.CylinderGeometry(.033,.033,.009,16),new THREE.MeshBasicMaterial({toneMapped:false}));
-    ring.position.set(side*WHEEL_POSE.radius,.071,0);
-    rotor.add(ring);return ring;
-  });
-  mount.add(rotor);
-  return {mount,rotor,targets};
+  const targets=new THREE.InstancedMesh(new THREE.CylinderGeometry(.033,.033,.009,16),
+    new THREE.MeshBasicMaterial({toneMapped:false}),2);
+  for(const [index,side] of [-1,1].entries()){
+    targets.setMatrixAt(index,new THREE.Matrix4().makeTranslation(side*WHEEL_POSE.radius,.071,0));
+    targets.setColorAt(index,new THREE.Color(0x405367));
+  }
+  rotor.add(targets);
+  const sleeves=new PilotSleeves();
+  mount.add(rotor,sleeves);
+  return {mount,rotor,targets,sleeves};
 }
 
 export function tintPilotGear(group:THREE.Group,accent:string){
@@ -183,12 +224,15 @@ export function tintPilotGear(group:THREE.Group,accent:string){
 
 /** Apply the instantaneous command to the body, retaining simulated heading.
  * Camera and XR tracking space are deliberately outside both objects. */
+const steeringPivot=new THREE.Vector3(...WHEEL_POSE.position);
 export function poseVrCockpit(ship:THREE.Group,cockpit:THREE.Group,steer:number,heading:number){
   const yaw=-heading*.58-steer*.035,roll=-steer*.085;
   ship.rotation.set(0,yaw,roll);
   cockpit.rotation.copy(ship.rotation);
-  // The loaded hull is anchored behind the pilot. Rotate around the same pivot.
-  cockpit.position.set(0,-.02,-.62).applyQuaternion(ship.quaternion).add(ship.position);
+  // Keep the bearing at a fixed reach. The column, wheel mount and hull
+  // share one pivot while the XR origin stays on its own branch of the rig.
+  cockpit.position.copy(steeringPivot).applyQuaternion(ship.quaternion).negate().add(steeringPivot);
+  ship.position.set(0,.02,.62).applyQuaternion(ship.quaternion).add(cockpit.position);
 }
 
 /** Ship-local cannon origin. No head or controller pose enters this calculation. */

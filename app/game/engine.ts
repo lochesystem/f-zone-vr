@@ -1,3 +1,4 @@
+import { buildDeck,drawDriveDisplay,loadDeck } from "./flight-deck";
 import {frame, laneOrientation, sections, pavement, barriers, Panels, type Section} from "./ribbon";
 import {buildDistrict} from "./district";
 import {magneticTunnel} from "./magnetic-tunnel";
@@ -94,7 +95,11 @@ export function updatePropulsionTrail(root:THREE.Object3D,speed:number,nitro:boo
   });
 }
 
-function createPlayerCraft(spec:ShipSpec=SHIPS[0],interior=true){const variant=Math.max(0,SHIPS.findIndex(ship=>ship.id===spec.id)),root=createRacer(spec,variant,interior);root.name=`${spec.name} cockpit craft`;root.scale.set(.72,.72,.72);root.userData.shipId=spec.id;root.add(createShipCannons());return root;}
+function createPlayerCraft(spec:ShipSpec=SHIPS[0],interior=true){const variant=Math.max(0,SHIPS.findIndex(ship=>ship.id===spec.id)),root=createRacer(spec,variant,interior);root.name=`${spec.name} cockpit craft`;root.scale.set(.72,.72,.72);root.userData.shipId=spec.id;const guns=createShipCannons();
+  // The gun shoulders are inside the sealed footwell in first person.
+  // Keep the flashes and the simulation's muzzle transforms intact.
+  if(interior)for(const part of guns.children)if(!part.name.startsWith("cannon-flash"))part.visible=false;
+  root.add(guns);return root;}
 
 function createShieldDome(color:number,radius=2.75){const root=new THREE.Group(),shell=new THREE.Mesh(new THREE.SphereGeometry(radius,28,18),new THREE.MeshPhysicalMaterial({color,emissive:color,emissiveIntensity:.32,transparent:true,opacity:.075,roughness:.08,metalness:.18,clearcoat:1,side:THREE.BackSide,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));shell.scale.y=.66;root.add(shell);for(const [rotation,scale] of [[[Math.PI/2,0,0],[1,.66,1]],[[0,0,Math.PI/2],[1,.66,1]]] as const){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius*.94,.025,7,56),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.58,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));ring.rotation.set(rotation[0],rotation[1],rotation[2]);ring.scale.set(scale[0],scale[1],scale[2]);root.add(ring);}const crown=new THREE.Mesh(new THREE.TorusGeometry(radius*.58,.018,6,48),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.34,depthWrite:false,toneMapped:false}));crown.rotation.x=Math.PI/2;crown.position.y=radius*.5;root.add(crown);root.visible=false;root.name="Escudo prismático de dois impactos";return root;}
 
@@ -275,11 +280,42 @@ export class FZoneEngine{
   }
   private hasTrackClearance(position:THREE.Vector3,radius:number){const clearance=TRACK_WIDTH/2+radius+12;for(let index=0;index<1440;index++){const trackPoint=this.curve.getPointAt(index/1440),dx=position.x-trackPoint.x,dz=position.z-trackPoint.z;if(dx*dx+dz*dz<clearance*clearance)return false;}return true;}
   private addStars(){const positions:number[]=[],aurora=this.trackLayout.theme.environment==="aurora-ridge",count=aurora?540:900;for(let i=0;i<count;i++){const radius=(aurora?420:180)+(i*43%(aurora?520:460)),angle=i*4.17,y=(aurora?210:35)+(i*29%(aurora?420:230));positions.push(Math.cos(angle)*radius,y,Math.sin(angle)*radius);}const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));this.environmentWorld.add(new THREE.Points(geometry,new THREE.PointsMaterial({color:aurora?0xe5fbff:0xbbefff,size:aurora?.75:.6,sizeAttenuation:true})));}
+  private throttleInput=0;
+  private brakeInput=0;
+  private deckVersion=0;
+  private driveCanvas=document.createElement("canvas");
+  private driveTexture=new THREE.CanvasTexture(this.driveCanvas);
+  private loadInterior(){
+    const version=++this.deckVersion;
+    const fallback=this.cockpit.getObjectByName(this.currentShip.id+"-interior");
+    if(!fallback)return;
+    void loadDeck().then(asset=>{
+      if(this.destroyed||version!==this.deckVersion||fallback.parent!==this.cockpit)return;
+      const {cell,wheel}=buildDeck(asset,this.currentShip);
+      const display=new THREE.Mesh(new THREE.PlaneGeometry(.31,.22),
+        new THREE.MeshBasicMaterial({map:this.driveTexture,toneMapped:false}));
+      display.position.set(-.528,.87,-.807);display.rotation.set(-.32,.35,0);
+      cell.add(display);
+      this.cockpit.remove(fallback);
+      this.disposeWorld(fallback as THREE.Group);
+      this.cockpit.add(cell);
+      const rotor=this.pilotWheel.rotor;
+      for(const mesh of rotor.children.slice(0,3))mesh.visible=false;
+      rotor.add(wheel);
+      this.drawSpeedPanel(this.speed*3.6,this.boost,this.energyCharging);
+    }).catch(error=>console.warn("Using backup flight instruments",error));
+  }
   private buildCockpit(){
+    this.deckVersion++;
+    this.cockpit.remove(this.pilotWheel.mount);
+    const rotor=this.pilotWheel.rotor,previous=rotor.getObjectByName("BlenderYoke");
+    if(previous){rotor.remove(previous);this.disposeWorld(previous as THREE.Group);}
+    for(const mesh of rotor.children.slice(0,3))mesh.visible=true;
+    this.driveCanvas.width=384;this.driveCanvas.height=272;
     this.cockpit.remove(this.mapPanel,this.speedPanel,this.countdownPanel);this.cockpit.traverse(object=>{if(!(object instanceof THREE.Mesh))return;if(object instanceof THREE.InstancedMesh)object.dispose();object.geometry.dispose();const materials=Array.isArray(object.material)?object.material:[object.material];materials.forEach(material=>material.dispose());});this.cockpit.clear();
     this.cockpit.add(createAstraCabin(this.currentShip));
-    // The yoke is fixed to the neutral pilot frame. Only its rotor turns.
-    if(!this.pilotWheel.mount.parent)this.pilotCabin.add(this.pilotWheel.mount);
+    this.cockpit.add(this.pilotWheel.mount);
+    if(this.renderer.xr.isPresenting)this.loadInterior();
     tintPilotGear(this.pilotWheel.rotor,this.currentShip.accent);
     for(const glove of this.vrGloves)tintPilotGear(glove,this.currentShip.accent);
     this.mapCanvas.width=512;this.mapCanvas.height=360;this.mapPanel.visible=false;this.cockpit.add(this.mapPanel);this.drawCockpitMap(0);
@@ -302,7 +338,7 @@ export class FZoneEngine{
     this.addEvent(window,"pointerup",unlock);
     this.addEvent(window,"click",unlock);
     this.addEvent(window,"keydown",unlock);
-    this.addEvent(window,"resize",()=>this.resize());this.addEvent(window,"keydown",event=>{this.keys.add(event.code);if(event.code==="Escape")this.togglePause();if(event.code==="KeyM"&&!event.repeat)this.toggleMinimap();});this.addEvent(window,"keyup",event=>this.keys.delete(event.code));this.renderer.xr.addEventListener("sessionstart",()=>{this.snapshot.vrActive=true;this.snapshot.inputMode="vr";const racing=this.snapshot.phase==="racing"||this.snapshot.phase==="countdown";this.cockpit.visible=racing;this.ship.visible=racing;this.mapPanel.visible=racing&&this.snapshot.minimapVisible;this.speedPanel.visible=racing;this.vrMenuPanel.visible=this.vrMenuActive;this.vrShipPreview.visible=this.vrMenuActive&&this.vrMenuStep==="ship";this.vrTrackPreview.visible=this.vrMenuActive&&this.vrMenuStep==="track";this.renderer.setPixelRatio(1);this.vrQuality.onSessionStart();this.nitroBlur.release();this.updatePilotHands();this.emitSnapshot(true);});this.renderer.xr.addEventListener("sessionend",()=>{this.vrQuality.onSessionEnd();this.snapshot.vrActive=false;this.vrMenuActive=false;this.vrMenuPanel.visible=false;this.vrShipPreview.visible=false;this.vrTrackPreview.visible=false;const racing=this.snapshot.phase==="racing"||this.snapshot.phase==="countdown";this.cockpit.visible=racing;this.ship.visible=racing;this.hideVrPointers();this.vrGloves.forEach(glove=>glove.visible=false);this.wheelGrip.reset();this.mapPanel.visible=false;this.speedPanel.visible=false;this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.2));this.resize();this.emitSnapshot(true);});}
+    this.addEvent(window,"resize",()=>this.resize());this.addEvent(window,"keydown",event=>{this.keys.add(event.code);if(event.code==="Escape")this.togglePause();if(event.code==="KeyM"&&!event.repeat)this.toggleMinimap();});this.addEvent(window,"keyup",event=>this.keys.delete(event.code));this.renderer.xr.addEventListener("sessionstart",()=>{this.loadInterior();this.snapshot.vrActive=true;this.snapshot.inputMode="vr";const racing=this.snapshot.phase==="racing"||this.snapshot.phase==="countdown";this.cockpit.visible=racing;this.ship.visible=racing;this.mapPanel.visible=racing&&this.snapshot.minimapVisible;this.speedPanel.visible=racing;this.vrMenuPanel.visible=this.vrMenuActive;this.vrShipPreview.visible=this.vrMenuActive&&this.vrMenuStep==="ship";this.vrTrackPreview.visible=this.vrMenuActive&&this.vrMenuStep==="track";this.renderer.setPixelRatio(1);this.vrQuality.onSessionStart();this.nitroBlur.release();this.updatePilotHands();this.emitSnapshot(true);});this.renderer.xr.addEventListener("sessionend",()=>{this.ship.position.set(0,.02,.62);this.vrQuality.onSessionEnd();this.snapshot.vrActive=false;this.vrMenuActive=false;this.vrMenuPanel.visible=false;this.vrShipPreview.visible=false;this.vrTrackPreview.visible=false;const racing=this.snapshot.phase==="racing"||this.snapshot.phase==="countdown";this.cockpit.visible=racing;this.ship.visible=racing;this.hideVrPointers();this.vrGloves.forEach(glove=>glove.visible=false);this.wheelGrip.reset();this.mapPanel.visible=false;this.speedPanel.visible=false;this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.2));this.resize();this.emitSnapshot(true);});}
   private addEvent<K extends keyof WindowEventMap>(target:Window,type:K,fn:(event:WindowEventMap[K])=>void){target.addEventListener(type,fn);this.listeners.push(()=>target.removeEventListener(type,fn));}
   private async checkVR(){const xr=navigator.xr;this.snapshot.vrApiAvailable=Boolean(xr);this.snapshot.vrChecked=true;this.emitSnapshot(true);if(!xr)return;try{this.snapshot.vrSupported=await xr.isSessionSupported("immersive-vr");}catch{this.snapshot.vrSupported=false;}this.emitSnapshot(true);}
   setAudioSettings(settings:AudioSettings){this.audioSettings={master:clamp(settings.master,0,1),music:clamp(settings.music,0,1),sfx:clamp(settings.sfx,0,1),muted:Boolean(settings.muted),leftHanded:Boolean(settings.leftHanded)};this.audio.setSettings(this.audioSettings);this.updatePilotHands();this.syncAudioSettings?.({...this.audioSettings});}
@@ -317,7 +353,7 @@ export class FZoneEngine{
   async enterVRLobby(){this.audio.selectMusic("menu");void this.audio.start();this.snapshot.phase="menu";this.vrMenuActive=true;this.vrMenuStep="mode";this.vrMenuIndex=0;this.drawVrMenu();try{await this.requestVrSession();this.vrMenuPanel.visible=true;this.speedPanel.visible=false;this.mapPanel.visible=false;this.emitSnapshot(true);}catch(error){this.vrMenuActive=false;throw error;}}
   async enterVR(){void this.audio.start();const shouldStart=this.snapshot.phase==="menu"||this.snapshot.phase==="finished";await this.requestVrSession();if(shouldStart)this.start();}
   start(){this.audio.selectMusic(this.trackLayout.id);void this.audio.start();if(this.snapshot.phase==="paused"){this.resumeRace();return;}this.vrMenuActive=false;this.vrMenuPanel.visible=false;this.vrShipPreview.visible=false;this.vrTrackPreview.visible=false;this.cockpit.visible=true;this.ship.visible=true;this.speedPanel.visible=this.renderer.xr.isPresenting;this.mapPanel.visible=this.renderer.xr.isPresenting&&this.snapshot.minimapVisible;this.resetRaceState();this.snapshot.phase="countdown";this.drawCountdownPanel("3");this.countdownPanel.visible=true;this.pulse(.18,45);this.emitSnapshot(true);this.clock.getDelta();}
-  private resetRaceState(){this.ship.rotation.set(0,0,0);this.cockpit.rotation.set(0,0,0);this.cockpit.position.set(0,0,0);this.wheelGrip.reset();this.pilotWheel.rotor.rotation.z=0;this.muzzleFlash=0;this.chase.reset();this.distance=0;this.previousProgress=0;this.lateral=0;this.lateralVelocity=0;this.headingOffset=0;this.speed=0;this.boost=100;this.boosting=false;this.lastBoosting=false;this.energyCharging=false;this.lap=1;this.lapTime=0;this.bestLap=null;this.elapsed=0;this.lastEmit=0;this.lastMapDraw=0;this.drafting=false;this.drifting=false;this.hitCooldown=0;this.messageTimeout=0;this.mapButtonReady=true;this.weaponButtonReady=true;this.switchWeaponReady=true;this.fireCooldown=0;this.lastAirborne=false;this.lastMagnetic=false;this.playerSlots=[{weapon:null,ammo:0},{weapon:null,ammo:0}];this.activeWeaponSlot=0;this.syncActiveWeapon();this.playerLives=STARTING_LIVES;this.playerShieldHits=0;this.playerRespawnTimer=0;this.playerInvulnerable=0;this.playerFallTime=0;this.playerEliminated=false;this.playerShield.visible=false;this.clearCombatVisuals();this.weaponPickups.forEach(pickup=>{pickup.cooldown=0;pickup.root.visible=true;});this.snapshot.message="";this.snapshot.speed=0;this.snapshot.displaySpeed=0;this.snapshot.boost=100;this.snapshot.progress=0;this.snapshot.opponents=[];this.snapshot.weapon=null;this.snapshot.ammo=0;this.snapshot.weaponSlots=[{weapon:null,ammo:0},{weapon:null,ammo:0}];this.snapshot.activeWeaponSlot=0;this.snapshot.shieldHits=0;this.snapshot.lives=STARTING_LIVES;this.snapshot.eliminated=false;this.countdownTime=3.05;this.goTime=0;this.countdownLabel="3";this.lastCountdownLabel="3";this.drawSpeedPanel(0,100,false);this.rivals.forEach((rival,index)=>{const lane=(index-2)*6;rival.heading=0;rival.lateralVelocity=0;rival.distance=10+index*8;rival.speed=rivalTargetSpeed(this.gameMode,index,this.storyEventIndex);rival.lane=lane;rival.targetLane=lane;rival.decisionTimer=.55+index*.23;rival.lives=STARTING_LIVES;rival.shieldHits=0;rival.weapon=null;rival.ammo=0;rival.respawnTimer=0;rival.invulnerable=0;rival.fireCooldown=1+index*.3;rival.eliminated=false;rival.shield.visible=false;rival.root.visible=this.gameMode!=="arcade";});}
+  private resetRaceState(){this.throttleInput=0;this.brakeInput=0;this.ship.position.set(0,.02,.62);this.ship.rotation.set(0,0,0);this.cockpit.rotation.set(0,0,0);this.cockpit.position.set(0,0,0);this.wheelGrip.reset();this.pilotWheel.rotor.rotation.z=0;this.muzzleFlash=0;this.chase.reset();this.distance=0;this.previousProgress=0;this.lateral=0;this.lateralVelocity=0;this.headingOffset=0;this.speed=0;this.boost=100;this.boosting=false;this.lastBoosting=false;this.energyCharging=false;this.lap=1;this.lapTime=0;this.bestLap=null;this.elapsed=0;this.lastEmit=0;this.lastMapDraw=0;this.drafting=false;this.drifting=false;this.hitCooldown=0;this.messageTimeout=0;this.mapButtonReady=true;this.weaponButtonReady=true;this.switchWeaponReady=true;this.fireCooldown=0;this.lastAirborne=false;this.lastMagnetic=false;this.playerSlots=[{weapon:null,ammo:0},{weapon:null,ammo:0}];this.activeWeaponSlot=0;this.syncActiveWeapon();this.playerLives=STARTING_LIVES;this.playerShieldHits=0;this.playerRespawnTimer=0;this.playerInvulnerable=0;this.playerFallTime=0;this.playerEliminated=false;this.playerShield.visible=false;this.clearCombatVisuals();this.weaponPickups.forEach(pickup=>{pickup.cooldown=0;pickup.root.visible=true;});this.snapshot.message="";this.snapshot.speed=0;this.snapshot.displaySpeed=0;this.snapshot.boost=100;this.snapshot.progress=0;this.snapshot.opponents=[];this.snapshot.weapon=null;this.snapshot.ammo=0;this.snapshot.weaponSlots=[{weapon:null,ammo:0},{weapon:null,ammo:0}];this.snapshot.activeWeaponSlot=0;this.snapshot.shieldHits=0;this.snapshot.lives=STARTING_LIVES;this.snapshot.eliminated=false;this.countdownTime=3.05;this.goTime=0;this.countdownLabel="3";this.lastCountdownLabel="3";this.drawSpeedPanel(0,100,false);this.rivals.forEach((rival,index)=>{const lane=(index-2)*6;rival.heading=0;rival.lateralVelocity=0;rival.distance=10+index*8;rival.speed=rivalTargetSpeed(this.gameMode,index,this.storyEventIndex);rival.lane=lane;rival.targetLane=lane;rival.decisionTimer=.55+index*.23;rival.lives=STARTING_LIVES;rival.shieldHits=0;rival.weapon=null;rival.ammo=0;rival.respawnTimer=0;rival.invulnerable=0;rival.fireCooldown=1+index*.3;rival.eliminated=false;rival.shield.visible=false;rival.root.visible=this.gameMode!=="arcade";});}
   toggleMinimap(){this.snapshot.minimapVisible=!this.snapshot.minimapVisible;this.mapPanel.visible=this.snapshot.vrActive&&this.snapshot.minimapVisible;if(this.mapPanel.visible)this.drawCockpitMap((this.distance/this.trackLength)%1);this.emitSnapshot(true);}
   pauseScreen(){if(!this.renderer.xr.isPresenting&&this.snapshot.phase==="racing"){this.keys.clear();this.togglePause();}}
   private togglePause(){if(this.snapshot.phase==="racing"){this.snapshot.phase="paused";this.boosting=false;this.lastBoosting=false;if(this.renderer.xr.isPresenting)this.openVrMenu("pause");}else if(this.snapshot.phase==="paused")this.resumeRace();this.audio.update(this.speed,0,false,false);this.emitSnapshot(true);}
@@ -331,7 +367,7 @@ export class FZoneEngine{
     }
     this.countdownTime=Math.max(0,this.countdownTime-dt);const label=this.countdownTime>2?"3":this.countdownTime>1?"2":this.countdownTime>0?"1":"GO";if(label!==this.lastCountdownLabel){this.lastCountdownLabel=label;this.countdownLabel=label;this.drawCountdownPanel(label);this.pulse(label==="GO"?.42:.2,label==="GO"?90:45);this.emitSnapshot(true);}if(this.countdownTime<=0){this.snapshot.phase="racing";this.goTime=.8;this.showMessage("Propulsores liberados");this.emitSnapshot(true);}this.updateTransforms(dt);}
   private updateRace(dt:number){
-    const controls=this.readControls(dt);this.snapshot.inputMode=controls.mode;if(!controls.pause)this.vrPauseButtonReady=true;if(controls.pause&&this.vrPauseButtonReady){this.vrPauseButtonReady=false;this.togglePause();return;}
+    const controls=this.readControls(dt);this.throttleInput=controls.throttle;this.brakeInput=controls.brake;this.snapshot.inputMode=controls.mode;if(!controls.pause)this.vrPauseButtonReady=true;if(controls.pause&&this.vrPauseButtonReady){this.vrPauseButtonReady=false;this.togglePause();return;}
     this.updateCombatTimers(dt);this.updateWeaponPickups(dt);this.updateCombat(dt);if(this.snapshot.phase==="finished")return;if(this.playerFallTime>0){this.playerFallTime=Math.max(0,this.playerFallTime-dt);this.lapTime+=dt;this.elapsed+=dt;this.speed=Math.max(0,this.speed-42*dt);this.distance+=this.speed*dt*.08;this.audio.update(this.speed,0,false,true);this.updateRivals(dt,0);this.updateRivalWeapons(dt);if(this.playerFallTime===0)this.damageRacer("player","fall");else this.updateTransforms(dt);if(this.elapsed-this.lastEmit>.05){this.lastEmit=this.elapsed;this.emitSnapshot();}return;}if(this.playerRespawnTimer>0){this.lapTime+=dt;this.elapsed+=dt;this.audio.update(0,0,false,true);this.updateRivals(dt,0);this.updateRivalWeapons(dt);this.updateTransforms(dt);if(this.elapsed-this.lastEmit>.05){this.lastEmit=this.elapsed;this.emitSnapshot();}return;}
     if(this.goTime>0){this.goTime-=dt;if(this.goTime<=0){this.countdownLabel=null;this.countdownPanel.visible=false;this.emitSnapshot(true);}}
     if(controls.map&&this.mapButtonReady){this.toggleMinimap();this.mapButtonReady=false;}else if(!controls.map)this.mapButtonReady=true;
@@ -351,7 +387,6 @@ export class FZoneEngine{
       this.ship.rotation.y+=(-this.headingOffset-this.ship.rotation.y)*Math.min(1,dt*7);
       this.ship.rotation.z+=(-controls.steer*.13-this.ship.rotation.z)*Math.min(1,dt*6);
     }
-    if(this.currentShip.id===SHIPS[0].id||this.currentShip.id==="pulse-wraith"){this.cockpit.quaternion.copy(this.ship.quaternion);this.cockpit.position.copy(this.ship.position).negate().applyQuaternion(this.ship.quaternion).add(this.ship.position);}
     this.distance+=steering.forwardSpeed*dt;const progress=(this.distance/this.trackLength)%1,edge=TRACK_WIDTH/2-1.65,dropZone=!airborne&&isDropZone(progress,this.trackLayout);this.energyCharging=!airborne&&isEnergyZone(progress,this.trackLayout)&&Math.abs(this.lateral)>TRACK_WIDTH/2-5.5;this.boost=updateBoostEnergy(this.boost,this.boosting,this.energyCharging,dt);if(this.energyCharging&&this.boost<99&&this.messageTimeout<=0)this.showMessage("Recarga lateral ativa");
     if(dropZone&&Math.abs(this.lateral)>TRACK_WIDTH/2+1.2)this.beginPlayerFall();else if(!airborne&&!dropZone&&Math.abs(this.lateral)>edge){const side=Math.sign(this.lateral)||1;this.lateral=side*edge;this.lateralVelocity=-side*Math.max(4,Math.abs(this.lateralVelocity)*.42);if(this.hitCooldown<=0){this.speed*=collisionRetention(this.currentShip.stats.body);this.snapshot.impactPulse+=1;this.hitCooldown=.42;this.showMessage("Rebote na barreira");this.pulse(.38,78);}}
     if(airborne&&!this.lastAirborne){this.speed=Math.max(this.speed,88);this.showMessage("Salto orbital");this.pulse(.28,65);}
@@ -383,7 +418,18 @@ export class FZoneEngine{
   private syncActiveWeapon(){const slot=this.playerSlots[this.activeWeaponSlot];this.playerWeapon=slot.weapon;this.playerAmmo=slot.ammo;this.updatePilotHands();}
   private updateActiveSlot(ammo:number,weapon=this.playerWeapon){this.playerSlots[this.activeWeaponSlot]={weapon,ammo};this.syncActiveWeapon();}
   private switchWeaponSlot(){this.activeWeaponSlot=this.activeWeaponSlot===0?1:0;this.syncActiveWeapon();const label=this.playerWeapon?WEAPON_LABELS[this.playerWeapon]:"slot vazio";this.showMessage(`Slot ${this.activeWeaponSlot+1} · ${label}`);this.pulse(.12,28);}
-  private updatePilotHands(){const show=this.renderer.xr.isPresenting;this.vrGloves.forEach((glove,index)=>{const grip=this.vrGrips[index];mountPilotGlove(glove,grip,this.pilotWheel.rotor,this.wheelGrip.held.has(index));glove.visible=show&&grip.visible&&grip.userData.handedness!=="none"&&Boolean(grip.userData.handedness);if(!this.vrMenuActive)this.vrPointerLines[index].visible=false;});}
+  private updatePilotHands(){
+    const {rotor,sleeves,mount}=this.pilotWheel;
+    sleeves.count=0;
+    this.vrGloves.forEach((glove,index)=>{
+      const grip=this.vrGrips[index],held=this.wheelGrip.held.has(index);
+      mountPilotGlove(glove,grip,rotor,held);
+      glove.visible=this.renderer.xr.isPresenting&&grip.visible&&grip.userData.handedness!=="none"&&Boolean(grip.userData.handedness);
+      if(held&&glove.visible)sleeves.follow(mount,rotor.rotation.z,grip.userData.handedness==="left"?-1:1);
+      if(!this.vrMenuActive)this.vrPointerLines[index].visible=false;
+    });
+  }
+  private gripColor=new THREE.Color();
   private readWheel(sources:XRInputSource[],dt:number,stick:number){
     const inverse=gripToWheel(this.vrOrigin.root,this.pilotCabin,this.pilotWheel.mount);
     const hands=this.vrGrips.map((grip,id)=>{
@@ -397,9 +443,10 @@ export class FZoneEngine{
     if(steer===null)this.wheelGrip.angle=-stick*WHEEL_POSE.maxAngle;
     this.pilotWheel.rotor.rotation.z=this.wheelGrip.angle;
     for(const hand of hands){
-      const ring=this.pilotWheel.targets[hand.side<0?0:1];
-      ring.material.color.set(this.wheelGrip.held.has(hand.id)?this.currentShip.accent:nearHandle(hand,this.wheelGrip.angle)?0xffffff:0x405367);
+      this.gripColor.set(this.wheelGrip.held.has(hand.id)?this.currentShip.accent:nearHandle(hand,this.wheelGrip.angle)?0xffffff:0x405367);
+      this.pilotWheel.targets.setColorAt(hand.side<0?0:1,this.gripColor);
     }
+    this.pilotWheel.targets.instanceColor!.needsUpdate=true;
     if(this.wheelGrip.held.size>previous)this.pulse(.14,30);
     return steer;
   }
@@ -448,7 +495,7 @@ export class FZoneEngine{
     if(this.wasPresenting){this.chase.reset();this.wasPresenting=false;}
     if(!this.exterior){
       this.exterior=createPlayerCraft(this.currentShip,false);
-      this.exterior.position.copy(this.ship.position);
+      this.exterior.position.set(0,.02,.62);
       this.pilotCabin.add(this.exterior);
     }
     const attitude=laneOrientation(this.curve,this.trackLayout,this.distance/this.trackLength,this.lateral);
@@ -521,6 +568,10 @@ export class FZoneEngine{
   private emitSnapshot(force=false){if(this.destroyed&&!force)return;const progress=(this.distance/this.trackLength)%1,active=this.activeRivals(),opponents=active.map(rival=>({name:rival.name,progress:((rival.distance/this.trackLength)%1+1)%1,lane:rival.lane,place:this.rivalPosition(rival),color:`#${rival.color.toString(16).padStart(6,"0")}`,delta:signedTrackDelta(rival.distance,this.distance,this.trackLength),lives:rival.lives,shieldHits:rival.shieldHits,eliminated:rival.eliminated})).sort((a,b)=>a.place-b.place),displaySpeed=displaySpeedKmh(this.speed);this.snapshot={...this.snapshot,speed:this.speed,displaySpeed,boost:this.boost,boosting:this.boosting,energyCharging:this.energyCharging,lap:this.lap,totalLaps:this.totalLaps,lapTime:this.lapTime,bestLap:this.bestLap,position:this.position(),racers:active.length+1,opponents,progress,trackId:this.currentTrack.id,trackName:this.currentTrack.name,sector:trackSector(progress,this.trackLayout),airborne:isGap(progress,this.trackLayout),magnetic:Math.abs(magneticBank(progress,this.trackLayout))>.1,drafting:this.drafting,drifting:this.drifting,countdown:this.countdownLabel,weapon:this.playerWeapon,ammo:this.playerAmmo,weaponSlots:this.playerSlots.map(slot=>({...slot})) as [WeaponSlot,WeaponSlot],activeWeaponSlot:this.activeWeaponSlot,shieldHits:this.playerShieldHits,lives:this.playerLives,eliminated:this.playerEliminated};this.drawSpeedPanel(displaySpeed,this.boost,this.energyCharging);this.emit({...this.snapshot});}
   private drawSpeedPanel(speed:number,energy:number,charging:boolean){
     const context=this.speedCanvas.getContext("2d");if(!context)return;
+    if(this.renderer.xr.isPresenting){
+      const drive=this.driveCanvas.getContext("2d");
+      if(drive){drawDriveDisplay(drive,this.currentShip,this.pilotWheel.rotor.rotation.z,this.throttleInput,this.brakeInput);this.driveTexture.needsUpdate=true;}
+    }
     const weaponNames={"machine-gun":"METR.",missile:"MÍSSIL",shield:"ESCUDO"};
     drawAstraInstruments(context,{shipName:this.currentShip.name,trim:this.currentShip.accent,speed,energy,charging,position:this.position(),racers:this.activeRivals().length+1,lap:this.lap,laps:this.totalLaps,lives:this.playerLives,shield:this.playerShieldHits,slots:this.playerSlots.map(slot=>slot.weapon?`${weaponNames[slot.weapon]} ${slot.ammo}`:"VAZIO"),activeSlot:this.activeWeaponSlot});this.speedTexture.needsUpdate=true;
   }
@@ -531,5 +582,5 @@ export class FZoneEngine{
     this.activeRivals().forEach(rival=>{const rivalProgress=((rival.distance/this.trackLength)%1+1)%1,point=mapPoint(rivalProgress,rival.lane);context.fillStyle=`#${rival.color.toString(16).padStart(6,"0")}`;context.beginPath();context.arc(point.x,point.y,6,0,Math.PI*2);context.fill();});const player=mapPoint(progress,this.lateral);context.fillStyle="#ff4d2a";context.shadowColor="transparent";context.shadowBlur=0;context.beginPath();context.arc(player.x,player.y,11,0,Math.PI*2);context.fill();context.strokeStyle="#fff";context.lineWidth=3;context.stroke();context.shadowBlur=0;context.fillStyle="#dffeff";context.font="700 18px Geist,monospace";context.fillText(this.currentTrack.name.toUpperCase(),22,28);this.mapTexture.needsUpdate=true;
   }
   private resize(){const width=this.canvas.clientWidth||innerWidth,height=this.canvas.clientHeight||innerHeight;this.renderer.setSize(width,height,false);this.chase.camera.aspect=width/Math.max(1,height);this.chase.camera.updateProjectionMatrix();this.camera.aspect=width/Math.max(1,height);this.camera.updateProjectionMatrix();}
-  destroy(){this.destroyed=true;this.scene.environment?.dispose();this.nitroBlur.dispose();this.vrOrigin.end();this.renderer.setAnimationLoop(null);this.listeners.forEach(dispose=>dispose());this.clearCombatVisuals();this.scene.traverse(object=>{const renderable=object as THREE.Mesh;if(object instanceof THREE.InstancedMesh)object.dispose();if(renderable.geometry)renderable.geometry.dispose();if(renderable.material){const materials=Array.isArray(renderable.material)?renderable.material:[renderable.material];materials.forEach(material=>{if((material instanceof THREE.MeshStandardMaterial||material instanceof THREE.MeshBasicMaterial)&&(material.map?.userData.helixOwned||material.map?.userData.sceneryOwned))material.map.dispose();material.dispose();});}});this.mapTexture.dispose();this.speedTexture.dispose();this.countdownTexture.dispose();this.vrMenuTexture.dispose();this.audio.destroy();this.renderer.dispose();}
+  destroy(){this.destroyed=true;this.scene.environment?.dispose();this.nitroBlur.dispose();this.vrOrigin.end();this.renderer.setAnimationLoop(null);this.listeners.forEach(dispose=>dispose());this.clearCombatVisuals();this.scene.traverse(object=>{const renderable=object as THREE.Mesh;if(object instanceof THREE.InstancedMesh)object.dispose();if(renderable.geometry)renderable.geometry.dispose();if(renderable.material){const materials=Array.isArray(renderable.material)?renderable.material:[renderable.material];materials.forEach(material=>{if((material instanceof THREE.MeshStandardMaterial||material instanceof THREE.MeshBasicMaterial)&&(material.map?.userData.helixOwned||material.map?.userData.sceneryOwned))material.map.dispose();material.dispose();});}});this.driveTexture.dispose();this.mapTexture.dispose();this.speedTexture.dispose();this.countdownTexture.dispose();this.vrMenuTexture.dispose();this.audio.destroy();this.renderer.dispose();}
 }

@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Display pose and bezel share the same source of truth. Coordinates are in pilot-rig space.
 export const ASTRA_DISPLAYS={
-  speed:{position:[0,.827,-1.03],rotation:[-.26,0,0],size:[.5,.25]},
+  speed:{position:[0,.943,-.79],rotation:[-.22,0,0],size:[.46,.23]},
   map:{position:[.528,.87,-.807],rotation:[-.32,-.35,0],size:[.31,.22]},
 } as const;
 

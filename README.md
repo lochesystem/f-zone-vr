@@ -205,3 +205,9 @@ Em **Opções → Vídeo**, o medidor vale para a sessão em tela. A preferênci
 O piso, o acabamento lateral, as proteções e a miniatura compartilham as mesmas seções transversais. A subdivisão acompanha a curvatura das duas bordas e inclui os limites dos saltos. Os túneis magnéticos usam perfis específicos por circuito e duas malhas por galeria. As bordas abertas continuam sem barreiras físicas.
 
 Na tela em paisagem, a câmera acompanha a nave a 7,95 m atrás e 4,65 m acima da referência de pilotagem. A velocidade e o nitro alteram o campo de visão de 62° até 66°. A inclinação acompanha a faixa ocupada pela nave. No modo VR, a pose continua sob controle do WebXR.
+
+### Interior em Blender
+
+A cabine VR usa o modelo `public/models/cockpit.glb`. A célula, o assoalho e o painel são comuns. Cada nave seleciona sua armação e acabamento. O eixo móvel e a coluna fixa compartilham o pivô do volante, enquanto a origem do headset e a referência de leitura dos controles ficam independentes. O mostrador esquerdo indica o ângulo do volante, a aceleração e o freio.
+
+Para regenerar o modelo com Blender 4.3, execute `blender -b -t 4 -P scripts/build-cockpit.py` na raiz. A variável opcional `FZONE_BLEND` aceita um caminho absoluto para salvar a cena editável antes de combinar as peças. Ao alterar a geometria, mantenha as medidas dos instrumentos e da coluna em sincronia com `ASTRA_DISPLAYS` e `WHEEL_POSE`. O jogo carrega a cabine ao entrar em VR e conserva a versão simples se o download falhar.
