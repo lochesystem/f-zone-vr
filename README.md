@@ -187,3 +187,14 @@ O conjunto da nave e do cockpit fica 10 cm mais alto em relação ao piloto para
 Rift Ascent recebeu um panorama frio, relevo nevado e observatórios; Solar Foundry, arquitetura industrial com fundações e equipamentos; Magma Crown, relevo basáltico, lava com crostas e plataformas apoiadas; Cloudline Metro, fachadas e bases metropolitanas sob um céu em camadas. As quatro pistas usam piso texturizado, juntas de expansão, laterais estruturais e pilares com verificação de afastamento de outros trechos.
 
 Os traçados, saltos, bordas abertas, zonas de recarga e loop vertical mantêm seus dados originais. As texturas são pequenas e geradas localmente com mipmaps; objetos opacos estáticos são agrupados, mantendo transparências e o céu separados. O céu acompanha a posição dos olhos sem alterar matrizes de câmera. A revisão visual inclui dois pontos da corrida por pista, visão de perseguição, primeira pessoa monocular e vista geral; ainda é necessário testar a fluidez no Quest físico.
+
+## Orbital Rush
+
+- [Cenário novo com medidor](https://lochesystem.github.io/f-zone-vr/?art=rush&stats=1)
+- [Cenário clássico com medidor](https://lochesystem.github.io/f-zone-vr/?art=classic&stats=1)
+
+Em **Jogar na tela**, use o botão **Tela cheia** para solicitar paisagem em navegadores compatíveis. Se o bloqueio não for aceito, gire o aparelho. No Android, conecte o controle em modo padrão e pressione um botão com a página em foco. A primeira interação por toque pode ser necessária para o áudio. O modo em tela requer controle ou teclado para pilotar.
+
+O direcional ou analógico percorre os itens. A confirma, B volta e Start avança para a confirmação disponível. Nas listas de naves e pistas, A leva ao botão de confirmação. Na corrida, use o analógico esquerdo para dirigir, RT para acelerar, LT para frear, A ou RB para nitro, X ou B para disparar, Y para trocar de arma, View para o mapa e Start para pausa e retomada. O navegador deve expor o mapeamento padrão da Gamepad API.
+
+Em **Opções → Vídeo**, o medidor vale para a sessão em tela. A preferência de cenário é aplicada ao reabrir o jogo. O parâmetro de URL tem prioridade sobre a preferência salva. Consulte [comparação e reversão](docs/ORBITAL-RUSH.md).
