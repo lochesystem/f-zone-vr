@@ -1,3 +1,4 @@
+import {sections,fascia} from "./ribbon.ts";
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {TrackLayout} from './track-data';
@@ -22,12 +23,24 @@ export function createCircuitSky(id:keyof typeof CIRCUIT_ART){const art=CIRCUIT_
  const sky=new THREE.Mesh(new THREE.SphereGeometry(1400,48,24),new THREE.MeshBasicMaterial({map:t,side:THREE.BackSide,depthWrite:false,fog:false,toneMapped:false}));sky.name=`${id} layered sky`;sky.renderOrder=-20;sky.frustumCulled=false;sky.userData.dynamicSky=true;
  sky.onBeforeRender=(_r,_s,camera)=>{sky.position.setFromMatrixPosition(camera.matrixWorld);sky.updateMatrixWorld();};return sky;}
 
-export function createCircuitStructure(curve:THREE.CatmullRomCurve3,layout:TrackLayout,frame:(p:number)=>RoadFrame,clearsRoad:Clearance){const art=CIRCUIT_ART[layout.id as keyof typeof CIRCUIT_ART],root=new THREE.Group();root.name=`${layout.id} engineered ribbon`;const vertices:number[]=[],piers:THREE.Matrix4[]=[],progress:number[]=[],joints:THREE.Matrix4[]=[];
- const quad=(a:THREE.Vector3,b:THREE.Vector3,c:THREE.Vector3,d:THREE.Vector3)=>vertices.push(...a.toArray(),...b.toArray(),...c.toArray(),...a.toArray(),...c.toArray(),...d.toArray());
- for(let i=0;i<480;i++){const p=i/480,q=(i+1)/480;if(isGap(p,layout)||isGap(q,layout)||isGap((p+q)/2,layout))continue;const a=frame(p),b=frame(q);for(const side of [-1,1]){const at=a.center.clone().addScaledVector(a.right,side*24).addScaledVector(a.up,-.12),bt=b.center.clone().addScaledVector(b.right,side*24).addScaledVector(b.up,-.12);quad(at,bt,bt.clone().addScaledVector(b.up,-2.4),at.clone().addScaledVector(a.up,-2.4));}if(i%10===0){joints.push(mat(a.center.clone().addScaledVector(a.up,-.035),new THREE.Vector3(47.8,.035,.22),a.quaternion));}}
- for(let i=0;i<28;i++){const p=(i+.35)/28,f=frame(p);if(isGap(p,layout)||Math.abs(f.up.y)<.8)continue;for(const side of [-1,1]){const top=f.center.clone().addScaledVector(f.right,side*17).addScaledVector(f.up,-2.5),height=top.y-art.ground;if(height<15)continue;const center=new THREE.Vector3(top.x,art.ground+height/2,top.z),half=new THREE.Vector3(2.1,height/2,2.1);if(!clearsRoad(curve,center,half,.6,p))continue;piers.push(mat(center,half.clone().multiplyScalar(2)));progress.push(p);}}
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.computeVertexNormals();const fascia=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:art.stone,roughness:.74,metalness:.32,side:THREE.DoubleSide}));fascia.name='Segmented circuit fascia';root.add(fascia);
- batch(root,'Expansion joints',new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0x26333a}),joints);
+export function createCircuitStructure(curve:THREE.CatmullRomCurve3,layout:TrackLayout,frame:(p:number)=>RoadFrame,clearsRoad:Clearance,rows=sections(curve,layout,frame)){
+ const art=CIRCUIT_ART[layout.id as keyof typeof CIRCUIT_ART],root=new THREE.Group();
+ root.name=layout.id+' engineered ribbon';
+ const piers:THREE.Matrix4[]=[],progress:number[]=[];
+ root.add(fascia(rows,'Segmented circuit fascia',art.stone));
+ for(let i=0;i<28;i++){
+   const p=(i+.35)/28,f=frame(p);
+   // A vertical support on the inverted half of a loop would pierce its own deck.
+   if(f.up.y<.89||isGap(p,layout)||isGap(p-.002,layout)||isGap(p+.002,layout))continue;
+   for(const side of [-1,1]){
+     const top=f.center.clone().addScaledVector(f.right,side*17).addScaledVector(f.up,-2.7);
+     const height=top.y-art.ground;
+     if(height<15)continue;
+     const center=new THREE.Vector3(top.x,art.ground+height/2,top.z),half=new THREE.Vector3(2.1,height/2,2.1);
+     if(!clearsRoad(curve,center,half,.6,p))continue;
+     piers.push(mat(center,half.clone().multiplyScalar(2)));progress.push(p);
+   }
+ }
  const supports=batch(root,'Grounded track piers',new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:art.stone,roughness:.83,metalness:.12}),piers);if(supports)supports.userData.progress=progress;return root;}
 
 function facadeTexture(id:string){const w=128,h=256,data=new Uint8Array(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,frame=x%16<3||y%12<3,lit=(Math.floor(x/16)*7+Math.floor(y/12)*11)%9<2;const c=frame?[58,73,83]:lit?id==='solar-foundry'?[230,172,92]:[160,199,209]:[92,124,144];data[i]=c[0];data[i+1]=c[1];data[i+2]=c[2];data[i+3]=255;}return texture(data,w,h);}

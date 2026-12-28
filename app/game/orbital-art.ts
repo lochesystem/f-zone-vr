@@ -51,7 +51,8 @@ export function deckFinish(material:THREE.MeshStandardMaterial,id:string){
   const trim=new THREE.Color(palettes[id][3]);
   material.onBeforeCompile=s=>{
     s.uniforms.rushTrim={value:trim};
-    s.fragmentShader='uniform vec3 rushTrim;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+    s.vertexShader='attribute float shelter; varying float roof;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nroof=shelter;');
+    s.fragmentShader='varying float roof; uniform vec3 rushTrim;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec2 st=vMapUv;
       float edge=min(st.x,1.-st.x);
@@ -59,7 +60,23 @@ export function deckFinish(material:THREE.MeshStandardMaterial,id:string){
       float mask=1.-smoothstep(.002,.002+max(fwidth(edge),.0008),line);
       float dash=1.-smoothstep(.70,.72,fract(st.y*2.));
       float guide=1.-smoothstep(.001,.006,abs(edge-.092+.014*fract(st.y*2.)));
+      float aa=max(fwidth(edge),.0005);
+      float distanceFade=1.-smoothstep(.004,.022,aa);
+      float phase=fract(st.y);
+      float split=abs(abs(st.x-.5)-.168);
+      float lane=(1.-smoothstep(.0012,.0012+aa,split))*(1.-smoothstep(.32,.34,phase));
+      float arrow=abs(phase-.60+abs(edge-.22)*5.);
+      float chevron=(1.-smoothstep(.033,.048+fwidth(st.y),arrow))*(1.-smoothstep(.037,.04,abs(edge-.22)));
+      float barcode=step(.53,fract(st.y*12.+edge*19.))*step(edge,.032);
+      float paint=distanceFade*max(lane,max(chevron*.8,barcode*.65));
+      totalEmissiveRadiance+=vec3(.42,.53,.62)*paint;
       totalEmissiveRadiance+=rushTrim*(mask*1.25+dash*guide*.5+.24*exp(-line*95.));
+    `).replace('#include <opaque_fragment>',`
+      // Static light pools inside the vaults; no dynamic lights per bay.
+      float pool=pow(.5+.5*cos(6.2831853*vMapUv.y),4.);
+      outgoingLight*=1.-roof*(.52-.14*pool);
+      outgoingLight+=roof*rushTrim*(.02+.09*pool)*(.35+abs(vMapUv.x-.5));
+      #include <opaque_fragment>
     `);
   };
 }

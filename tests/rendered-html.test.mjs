@@ -44,7 +44,7 @@ test("inclui o núcleo de corrida e conforto WebXR", async () => {
   assert.match(engine, /antialias:true/);
   assert.match(engine, /TOTAL_LAPS=4/);
   assert.match(engine, /TRACK_WIDTH=48/);
-  assert.match(engine, /SAMPLES=480/);
+  assert.match(engine, /sections\(curve,layout,sample\)/);
   assert.match(engine, /"centripetal"/);
   assert.match(trackData, /boostPads:\[\.145,\.24,\.42,\.59,\.665,\.76,\.91\]/);
   assert.match(engine, /addJumpGates\(\)/);

@@ -128,8 +128,10 @@ test("Cloudline Metro possui loop vertical completo com orientação transportad
   const [trackData,engine]=await Promise.all([readFile(new URL("../app/game/track-data.ts",import.meta.url),"utf8"),readFile(new URL("../app/game/engine.ts",import.meta.url),"utf8")]);
   assert.match(trackData,/verticalLoops:\[\[\.295,\.455\]\]/);
   assert.match(trackData,/\[\.295,\.455,"Loop Nimbus"\]/);
-  assert.match(engine,/function transportedFrame/);
-  assert.match(engine,/transportedFrameCache/);
+  const ribbon=await readFile(new URL("../app/game/ribbon.ts",import.meta.url),"utf8");
+  assert.match(ribbon,/function transportedFrame/);
+  assert.match(ribbon,/transportedFrameCache/);
+  assert.match(engine,/from "\.\/ribbon"/);
 });
 
 test("novos cenários usam identidades próprias e decoração protegida",async()=>{

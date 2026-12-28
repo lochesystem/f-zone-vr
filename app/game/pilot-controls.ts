@@ -74,5 +74,9 @@ export function createPilotWheel(){const mount=new THREE.Group();mount.name='pil
 /** Ship-local cannon origin. No head or controller pose enters this calculation. */
 export function shipCannonPose(matrix:THREE.Matrix4,side=1){const origin=new THREE.Vector3(side*.62,.48,-2.65).applyMatrix4(matrix);const direction=new THREE.Vector3(0,0,-1).transformDirection(matrix);return {origin,direction};}
 
-export function createShipCannons(){const cannons=batched('ship-front-cannons',add=>{for(const side of [-1,1]){add(new THREE.BoxGeometry(.17,.13,.46),0,[side*.62,.48,-2.37]);add(new THREE.CylinderGeometry(.042,.055,.28,8),1,[side*.62,.48,-2.55],[Math.PI/2,0,0]);add(new THREE.BoxGeometry(.07,.012,.1),2,[side*.62,.553,-2.37]);}});
+export function createShipCannons(){const cannons=batched('ship-front-cannons',add=>{for(const side of [-1,1]){// Tie the muzzle to the shoulder even on the narrowest nose.
+    add(armorBox(.17,.13,.46),0,[side*.62,.48,-2.37]);
+    add(armorBox(.17,.14,1.02),0,[side*.53,.41,-1.86],[.14,-side*.22,0]);
+    add(armorBox(.063,.023,.71),1,[side*.554,.49,-1.95],[.14,-side*.22,0]);
+    add(new THREE.CylinderGeometry(.042,.055,.28,8),1,[side*.62,.48,-2.55],[Math.PI/2,0,0]);add(new THREE.BoxGeometry(.07,.012,.1),2,[side*.62,.553,-2.37]);}});
   for(const side of [-1,1]){const flash=new THREE.Mesh(new THREE.ConeGeometry(.09,.42,7,1,true),new THREE.MeshBasicMaterial({color:0xffcf91,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));flash.name=side<0?'cannon-flash-left':'cannon-flash-right';flash.rotation.x=-Math.PI/2;flash.position.set(side*.62,.48,-2.8);flash.visible=false;cannons.add(flash);}return cannons;}

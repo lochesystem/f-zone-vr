@@ -199,3 +199,9 @@ Em **Jogar na tela**, use o botão **Tela cheia** para solicitar paisagem em nav
 O direcional ou analógico percorre os itens. A confirma, B volta e Start avança para a confirmação disponível. Nas listas de naves e pistas, A leva ao botão de confirmação. Na corrida, use o analógico esquerdo para dirigir, RT para acelerar, LT para frear, A ou RB para nitro, X ou B para disparar, Y para trocar de arma, View para o mapa e Start para pausa e retomada. O navegador deve expor o mapeamento padrão da Gamepad API.
 
 Em **Opções → Vídeo**, o medidor vale para a sessão em tela. A preferência de cenário é aplicada ao reabrir o jogo. O parâmetro de URL tem prioridade sobre a preferência salva. Consulte [comparação e reversão](docs/ORBITAL-RUSH.md).
+
+### Pistas e câmera de perseguição
+
+O piso, o acabamento lateral, as proteções e a miniatura compartilham as mesmas seções transversais. A subdivisão acompanha a curvatura das duas bordas e inclui os limites dos saltos. Os túneis magnéticos usam perfis específicos por circuito e duas malhas por galeria. As bordas abertas continuam sem barreiras físicas.
+
+Na tela em paisagem, a câmera acompanha a nave a 7,95 m atrás e 4,65 m acima da referência de pilotagem. A velocidade e o nitro alteram o campo de visão de 62° até 66°. A inclinação acompanha a faixa ocupada pela nave. No modo VR, a pose continua sob controle do WebXR.

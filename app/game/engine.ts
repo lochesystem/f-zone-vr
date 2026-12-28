@@ -1,5 +1,7 @@
+import {frame, laneOrientation, sections, pavement, barriers, Panels, type Section} from "./ribbon";
 import {buildDistrict} from "./district";
-import {signs,tunnelLights} from "./track-furniture";
+import {magneticTunnel} from "./magnetic-tunnel";
+import {gantry,signs} from "./track-furniture";
 import {Wake} from "./wake";
 import {airLanes,atmosphere,deckFinish,erodedRidge,glassDistrict,radiance,skyline,weatherMap} from "./orbital-art";
 import {screenPad} from "./screen-pad";
@@ -21,7 +23,7 @@ import { DEFAULT_AUDIO_SETTINGS,RaceAudio,type AudioSettings } from "./audio";
 import { applyAttack,circularDistance,RACER_RESPAWN_SECONDS,rollWeapon,SHIELD_HITS,STARTING_LIVES,storeWeapon,WEAPON_COLORS,WEAPON_LABELS,WEAPON_RESPAWN_SECONDS,weaponAmmo } from "./combat";
 import { GAME_MODES,RIVAL_NAMES,SHIPS,STORY_EVENTS,TRACKS,storyTrackId,type GameModeId,type ShipSpec } from "./game-data";
 import { advanceSpeed,clamp,deadzone,displaySpeedKmh,rivalTargetSpeed,updateBoostEnergy } from "./mechanics";
-import { gapLift,getTrackLayout,isDropZone,isEnergyZone,isGap,magneticBank,progressInRange,trackSector,type TrackLayout } from "./track-data";
+import { gapLift,getTrackLayout,isDropZone,isEnergyZone,isGap,magneticBank,trackSector,type TrackLayout } from "./track-data";
 import { createTrackPreviewModel,disposeTrackPreview } from "./track-preview";
 import { INITIAL_SNAPSHOT,type InputMode,type RaceSnapshot,type WeaponId,type WeaponSlot } from "./types";
 
@@ -32,52 +34,11 @@ type WeaponPickup={root:THREE.Group;model:THREE.Group;progress:number;lane:numbe
 type Projectile={root:THREE.Group;kind:"machine-gun"|"missile";owner:RacerRef;target:RacerRef|null;distance:number;lane:number;speed:number;life:number;freeFlight:boolean;velocity:THREE.Vector3};
 type ExplosionFx={root:THREE.Group;age:number;duration:number};
 type VrMenuStep="mode"|"ship"|"track"|"results"|"pause"|"options";
-const AMBER=0xffc25e,MAGENTA=0xff3e93,TRACK_WIDTH=48,TOTAL_LAPS=4,SAMPLES=480,FALL_DURATION=.72;
+const AMBER=0xffc25e,MAGENTA=0xff3e93,TRACK_WIDTH=48,TOTAL_LAPS=4,FALL_DURATION=.72;
 
 function signedTrackDelta(a:number,b:number,length:number){let delta=(a-b)%length;if(delta>length/2)delta-=length;if(delta<-length/2)delta+=length;return delta;}
 
 function makeTrack(layout:TrackLayout){return new THREE.CatmullRomCurve3(layout.points.map(point=>new THREE.Vector3(...point).multiplyScalar(layout.scale)),true,"centripetal");}
-
-const transportedFrameCache=new WeakMap<THREE.CatmullRomCurve3,{rights:THREE.Vector3[];ups:THREE.Vector3[]}>();
-function transportedFrame(curve:THREE.CatmullRomCurve3,progress:number){
-  let cached=transportedFrameCache.get(curve);
-  if(!cached){
-    const tangents=Array.from({length:SAMPLES+1},(_,index)=>curve.getTangentAt(index/SAMPLES).normalize()),rights:THREE.Vector3[]=[],ups:THREE.Vector3[]=[];
-    const initialUp=new THREE.Vector3(0,1,0),initialRight=tangents[0].clone().cross(initialUp).normalize();rights.push(initialRight);ups.push(initialRight.clone().cross(tangents[0]).normalize());
-    for(let index=1;index<=SAMPLES;index++){const rotation=new THREE.Quaternion().setFromUnitVectors(tangents[index-1],tangents[index]),up=ups[index-1].clone().applyQuaternion(rotation),right=tangents[index].clone().cross(up).normalize();rights.push(right);ups.push(right.clone().cross(tangents[index]).normalize());}
-    const seamAxis=tangents[0],seamAngle=Math.atan2(seamAxis.dot(ups[SAMPLES].clone().cross(ups[0])),ups[SAMPLES].dot(ups[0]));for(let index=1;index<=SAMPLES;index++){const correction=seamAngle*index/SAMPLES;rights[index].applyAxisAngle(tangents[index],correction);ups[index].applyAxisAngle(tangents[index],correction);}
-    cached={rights,ups};transportedFrameCache.set(curve,cached);
-  }
-  const scaled=((progress%1)+1)%1*SAMPLES,index=Math.floor(scaled)%SAMPLES,next=(index+1)%SAMPLES,alpha=scaled-index,forward=curve.getTangentAt(progress).normalize(),right=cached.rights[index].clone().lerp(cached.rights[next],alpha);right.addScaledVector(forward,-right.dot(forward)).normalize();return {right,up:right.clone().cross(forward).normalize()};
-}
-
-function frame(curve:THREE.CatmullRomCurve3,progress:number,layout:TrackLayout){
-  const p=((progress%1)+1)%1,center=curve.getPointAt(p),forward=curve.getTangentAt(p).normalize();
-  const transported=layout.verticalLoops?.length?transportedFrame(curve,p):null;
-  const worldUp=Math.abs(forward.y)>.94?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0);
-  const right=transported?.right??forward.clone().cross(worldUp).normalize(),up=transported?.up??right.clone().cross(forward).normalize(),bank=magneticBank(p,layout);
-  right.applyAxisAngle(forward,bank);up.applyAxisAngle(forward,bank);
-  const matrix=new THREE.Matrix4().makeBasis(right,up,forward.clone().negate());
-  return {center,forward,right,up,bank,quaternion:new THREE.Quaternion().setFromRotationMatrix(matrix)};
-}
-
-function createTrack(curve:THREE.CatmullRomCurve3,layout:TrackLayout){
-  const positions:number[]=[],colors:number[]=[],indices:number[]=[],uvs:number[]=[];const dusk=layout.id==="helix-verge";const base=new THREE.Color(dusk?0x455866:layout.id==="magma-crown"?0x625c58:layout.id==="solar-foundry"?0x5d666c:layout.id==="rift-ascent"?0x5f7281:0x5e7583),stripe=new THREE.Color(dusk?0xb1bcc2:0xc5c9c7),magneticColor=new THREE.Color(layout.theme.magnetic);
-  for(let i=0;i<=SAMPLES;i++){const progress=i/SAMPLES,f=frame(curve,progress,layout),magnetic=layout.magnetic.some(([start,end])=>progressInRange(progress,[start,end]));for(let lane=0;lane<=6;lane++){const point=f.center.clone().addScaledVector(f.right,-TRACK_WIDTH/2+lane*TRACK_WIDTH/6).addScaledVector(f.up,-.07);positions.push(point.x,point.y,point.z);uvs.push(lane/6,progress*curve.getLength()/24);const color=magnetic?magneticColor:lane===0||lane===6||(i%18<2&&lane===3)?stripe:base;colors.push(color.r,color.g,color.b);}}
-  for(let i=0;i<SAMPLES;i++){const progress=(i+.5)/SAMPLES;if(isGap(progress,layout))continue;for(let lane=0;lane<6;lane++){const a=i*7+lane,b=a+1,c=a+7,d=c+1;indices.push(a,c,b,b,c,d);}}
-  const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));geometry.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));geometry.setIndex(indices);geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry,dusk?createDuskRoadMaterial():createCircuitRoadMaterial());
-}
-
-function tunnelHasClearance(curve:THREE.CatmullRomCurve3,progress:number){
-  const center=curve.getPointAt(progress),minimumClearance=TRACK_WIDTH*1.2;
-  for(let sample=0;sample<260;sample++){
-    const otherProgress=sample/260,separation=Math.abs(otherProgress-progress),circularSeparation=Math.min(separation,1-separation);
-    if(circularSeparation<.04)continue;
-    if(center.distanceToSquared(curve.getPointAt(otherProgress))<minimumClearance*minimumClearance)return false;
-  }
-  return true;
-}
 
 let exhaustParticleTexture:THREE.DataTexture|undefined;
 function getExhaustParticleTexture(){
@@ -207,40 +168,54 @@ export class FZoneEngine{
     if(city)this.environmentWorld.add(skyline(this.curve,ground,id));
     if(id==="helix-verge")this.scene.fog=new THREE.FogExp2(0x978ea5,.00083);
   }
-  private buildTrackWorld(){const deck=createTrack(this.curve,this.trackLayout);if(this.enhanced)deckFinish(deck.material,this.trackLayout.id);this.trackWorld.add(deck);if(this.trackLayout.id==="helix-verge")this.trackWorld.add(createDuskSection(this.curve,this.trackLayout,p=>frame(this.curve,p,this.trackLayout)));if(this.trackLayout.id!=="helix-verge")this.trackWorld.add(createCircuitStructure(this.curve,this.trackLayout,p=>frame(this.curve,p,this.trackLayout),clearsRoad));this.addDropZoneWarnings();this.addEnergyStrips();this.addJumpGates();this.addGate();
+  private buildTrackWorld(){
+    const layout=this.trackLayout,curve=this.curve;
+    const sample=(p:number)=>frame(curve,p,layout);
+    const rows=sections(curve,layout,sample),dusk=layout.id==="helix-verge";
+    const deck=new THREE.Mesh(pavement(rows,curve.getLength(),layout),dusk?createDuskRoadMaterial():createCircuitRoadMaterial());
+    deck.name="Racing surface";
+    if(this.enhanced)deckFinish(deck.material,layout.id);
+    this.trackWorld.add(deck,dusk?createDuskSection(curve,layout,sample,rows):createCircuitStructure(curve,layout,sample,clearsRoad,rows));
+    this.addDropZoneWarnings();this.addEnergyStrips(rows);this.addJumpGates();this.addGate();
     if(this.enhanced){
       batchCircuitEnvironment(this.trackWorld);
       this.trackWorld.add(signs(this.curve,this.trackLayout,p=>frame(this.curve,p,this.trackLayout),clearsRoad));
     }
-    this.addRails();this.addWeaponPickups();this.addMagneticTunnels();}
+    this.addRails(rows);this.addWeaponPickups();this.addMagneticTunnels();}
   private disposeWorld(group:THREE.Group){group.traverse(object=>{if(object instanceof THREE.Sprite){object.material.map?.dispose();object.material.dispose();return;}if(!(object instanceof THREE.Mesh||object instanceof THREE.Points||object instanceof THREE.Line))return;if(object instanceof THREE.InstancedMesh)object.dispose();object.geometry.dispose();const materials=Array.isArray(object.material)?object.material:[object.material];materials.forEach(material=>{if((material instanceof THREE.MeshStandardMaterial||material instanceof THREE.MeshBasicMaterial)&&(material.map?.userData.helixOwned||material.map?.userData.sceneryOwned))material.map.dispose();material.dispose();});});group.clear();}
   private applyTrackTheme(){const dusk=this.trackLayout.id==="helix-verge";this.ambientLight.color.setHex(dusk?0xb2c0cc:0x75ecff);this.ambientLight.groundColor.setHex(dusk?0x8d7881:0x05050d);this.ambientLight.intensity=dusk?3.1:1.8;this.worldLight.color.setHex(dusk?0xffc497:0xbfefff);this.worldLight.intensity=dusk?2.8:3.2;if(dusk)this.worldLight.position.copy(DUSK_SUN_DIRECTION).multiplyScalar(1000);else this.worldLight.position.set(60,100,30);const theme=this.trackLayout.theme;this.scene.background=new THREE.Color(theme.sky);this.scene.fog=new THREE.FogExp2(theme.fog,theme.fogDensity);}
   private buildEnvironmentWorld(){this.applyTrackTheme();const environment=this.trackLayout.theme.environment;if(environment==="aurora-ridge")this.addAuroraRidge();else if(environment==="solar-foundry")this.addSolarFoundry();else if(environment==="magma-crown")this.addMagmaCrown();else if(environment==="cloudline-metro")this.addCloudlineMetro();else{this.environmentWorld.add(createDuskCity(this.curve));this.scene.fog=new THREE.FogExp2(0xaba6a0,.00055);}if(environment==="aurora-ridge")this.addStars();if(this.trackLayout.id!=="helix-verge"){const id=this.trackLayout.id as keyof typeof CIRCUIT_ART,art=CIRCUIT_ART[id];this.environmentWorld.add(createCircuitSky(id),createCircuitDistrict(this.curve,this.trackLayout,clearsRoad));this.scene.fog=new THREE.FogExp2(art.haze,art.density);this.ambientLight.color.setHex(art.light);this.ambientLight.groundColor.setHex(art.stone);this.ambientLight.intensity=id==="rift-ascent"?2.4:2.8;this.worldLight.color.setHex(art.light);this.worldLight.intensity=id==="magma-crown"?2:2.8;batchCircuitEnvironment(this.environmentWorld);}this.upgradeScenery();}
   private rebuildTrack(trackId:string){const next=TRACKS.find(track=>track.id===trackId&&track.available)??TRACKS[0];if(next.id===this.currentTrack.id)return;this.currentTrack=next;this.trackLayout=getTrackLayout(next.id);this.curve=makeTrack(this.trackLayout);this.trackLength=this.curve.getLength();this.mapSamples=[];this.weaponPadPositions=[...this.trackLayout.boostPads];this.clearCombatVisuals();this.disposeWorld(this.trackWorld);this.disposeWorld(this.environmentWorld);this.buildTrackWorld();this.buildEnvironmentWorld();this.updateTransforms(0);}
-  private addRails(){
-    const material=new THREE.MeshBasicMaterial({color:this.trackLayout.theme.rail,toneMapped:false});
-    for(const side of [-1,1]){
-      let points:THREE.Vector3[]=[];
-      const flush=()=>{if(points.length>2)this.trackWorld.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,false,"centripetal"),Math.max(12,points.length*2),.055,5,false),material));points=[];};
-      for(let i=0;i<=SAMPLES;i++){const progress=i/SAMPLES;if(isGap(progress,this.trackLayout)||isDropZone(progress,this.trackLayout)){flush();continue;}const f=frame(this.curve,progress,this.trackLayout);points.push(f.center.clone().addScaledVector(f.right,side*(TRACK_WIDTH/2+.12)).addScaledVector(f.up,.34));}
-      flush();
-    }
+  private addRails(rows:Section[]){
+    this.trackWorld.add(barriers(rows,this.trackLayout));
     const postMatrices:[THREE.Matrix4[],THREE.Matrix4[]]=[[],[]],postScale=new THREE.Vector3(1,1,1);for(let i=0;i<96;i++){const progress=i/96;if(isGap(progress,this.trackLayout)||isDropZone(progress,this.trackLayout))continue;const f=frame(this.curve,progress,this.trackLayout),bucket=i%8===0?0:1;for(const side of [-1,1]){const position=f.center.clone().addScaledVector(f.right,side*(TRACK_WIDTH/2+.12)).addScaledVector(f.up,.38);postMatrices[bucket].push(new THREE.Matrix4().compose(position,f.quaternion,postScale));}}const postGeometry=new THREE.BoxGeometry(.09,.85,.09);postMatrices.forEach((matrices,index)=>{const posts=new THREE.InstancedMesh(postGeometry,new THREE.MeshBasicMaterial({color:index===0?this.trackLayout.theme.accent:this.trackLayout.theme.rail,toneMapped:false}),matrices.length);matrices.forEach((matrix,matrixIndex)=>posts.setMatrixAt(matrixIndex,matrix));posts.instanceMatrix.needsUpdate=true;this.trackWorld.add(posts);});
   }
   private addDropZoneWarnings(){const material=new THREE.MeshBasicMaterial({color:0xff5b3d,toneMapped:false}),dark=new THREE.MeshStandardMaterial({color:0x120305,emissive:0x5c1008,emissiveIntensity:.7,metalness:.72,roughness:.3});for(const [start,end] of this.trackLayout.dropZones){for(const progress of [start,end]){const f=frame(this.curve,progress,this.trackLayout),group=new THREE.Group();group.position.copy(f.center);group.quaternion.copy(f.quaternion);for(const side of [-1,1]){const pillar=new THREE.Mesh(new THREE.BoxGeometry(.32,2.8,.32),dark);pillar.position.set(side*(TRACK_WIDTH/2+.15),1.4,0);group.add(pillar);for(let index=0;index<3;index++){const warning=new THREE.Mesh(new THREE.ConeGeometry(.3,.72,3),material);warning.rotation.z=side*-Math.PI/2;warning.position.set(side*(TRACK_WIDTH/2-.55-index*.85),.18,0);group.add(warning);}}this.trackWorld.add(group);}}}
   private addWeaponPickups(){this.weaponPickups=[];this.weaponPadPositions.forEach((progress,index)=>{const f=frame(this.curve,progress,this.trackLayout),lane=[-11,0,11][index%3],root=new THREE.Group(),model=new THREE.Group(),accent=index%2?this.trackLayout.theme.accent:this.trackLayout.theme.rail,crystal=new THREE.Mesh(new THREE.OctahedronGeometry(1.3,1),new THREE.MeshPhysicalMaterial({color:0x07131c,emissive:accent,emissiveIntensity:.48,metalness:.82,roughness:.16,clearcoat:1,transparent:true,opacity:.94}));crystal.rotation.y=Math.PI/4;model.add(crystal);const cageMaterial=new THREE.MeshBasicMaterial({color:accent,transparent:true,opacity:.86,toneMapped:false}),cage=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.7,2.7,2.7)),new THREE.LineBasicMaterial({color:accent,transparent:true,opacity:.82,toneMapped:false}));cage.userData.detail=true;model.add(cage);for(let ringIndex=0;ringIndex<2;ringIndex++){const ring=new THREE.Mesh(new THREE.TorusGeometry(1.72+ringIndex*.24,.035,6,36),cageMaterial);ring.rotation.set(Math.PI/2,ringIndex?Math.PI/2:0,0);ring.userData.detail=true;model.add(ring);}const core=new THREE.Mesh(new THREE.IcosahedronGeometry(.38,1),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.92,toneMapped:false}));model.add(core);const base=new THREE.Mesh(new THREE.CylinderGeometry(2.25,2.5,.08,8),new THREE.MeshBasicMaterial({color:accent,transparent:true,opacity:.32,toneMapped:false}));base.position.y=-1.68;root.add(base,model);root.position.copy(f.center).addScaledVector(f.right,lane).addScaledVector(f.up,1.72);root.quaternion.copy(f.quaternion);root.name="Caixa holográfica de armamento";this.trackWorld.add(root);this.weaponPickups.push({root,model,progress,lane,cooldown:0,phase:index*1.37});});}
-  private addEnergyStrips(){const matrices:THREE.Matrix4[]=[],scale=new THREE.Vector3(1,1,1);for(const [start,end] of this.trackLayout.energy){for(let progress=start;progress<=end;progress+=.004){const f=frame(this.curve,progress,this.trackLayout);for(const side of [-1,1]){const position=f.center.clone().addScaledVector(f.right,side*(TRACK_WIDTH/2-3)).addScaledVector(f.up,.035);matrices.push(new THREE.Matrix4().compose(position,f.quaternion,scale));}}}const strips=new THREE.InstancedMesh(new THREE.BoxGeometry(4.4,.045,5.5),new THREE.MeshBasicMaterial({color:0x4dffb8,transparent:true,opacity:.9,toneMapped:false}),matrices.length);matrices.forEach((matrix,index)=>strips.setMatrixAt(index,matrix));strips.instanceMatrix.needsUpdate=true;this.trackWorld.add(strips);}
-  private addJumpGates(){for(const [start,end] of this.trackLayout.gaps){for(const [progress,color] of [[start-.006,this.trackLayout.theme.accent],[end+.006,this.trackLayout.theme.rail]] as const){const f=frame(this.curve,progress,this.trackLayout),group=new THREE.Group();group.position.copy(f.center);group.quaternion.copy(f.quaternion);const bar=new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH,.08,.65),new THREE.MeshBasicMaterial({color,toneMapped:false}));bar.position.y=.04;group.add(bar);for(const side of [-1,1]){const beacon=new THREE.Mesh(new THREE.ConeGeometry(.16,.9,6),new THREE.MeshBasicMaterial({color,toneMapped:false}));beacon.position.set(side*(TRACK_WIDTH/2-.3),.48,0);group.add(beacon);}this.trackWorld.add(group);}}}
-  private addMagneticTunnels(){for(const [start,end] of this.trackLayout.magnetic){const rings=24,bright:THREE.Matrix4[]=[],dim:THREE.Matrix4[]=[];for(let i=0;i<=rings;i++){const progress=start+(end-start)*i/rings;if(!tunnelHasClearance(this.curve,progress))continue;const f=frame(this.curve,progress,this.trackLayout);
-      if(this.enhanced){
-        (i%4===0?bright:dim).push(new THREE.Matrix4().makeRotationFromQuaternion(f.quaternion).setPosition(f.center));continue;
+  private addEnergyStrips(rows:Section[]){
+    const charge=new Panels();
+    for(let i=0;i<rows.length-1;i++){
+      const a=rows[i],b=rows[i+1];
+      if(a.gap||!isEnergyZone((a.p+b.p)/2,this.trackLayout))continue;
+      for(const s of [-1,1]){
+        charge.strip(a,b,s*19,-.017,s*23,-.017,0x116c60);
+        for(const x of [19,22.77])charge.strip(a,b,s*x,.002,s*(x+.21),.002,0x50ffc1);
+        if(Math.floor(a.p*this.trackLength/10)%2===0){
+          charge.strip(a,b,s*20.85,.01,s*21.15,.01,0xa2ffe2);
+        }
       }
-      const ring=new THREE.Mesh(new THREE.TorusGeometry(TRACK_WIDTH*.61,.075,5,28),new THREE.MeshBasicMaterial({color:i%4===0?this.trackLayout.theme.accent:this.trackLayout.theme.magnetic,transparent:true,opacity:i%4===0?.8:.34,toneMapped:false}));ring.position.copy(f.center);ring.quaternion.copy(f.quaternion);this.trackWorld.add(ring);}
-      if(bright.length)this.trackWorld.add(tunnelLights(bright,this.trackLayout.theme.accent,.8));
-      if(dim.length)this.trackWorld.add(tunnelLights(dim,this.trackLayout.theme.magnetic,.34));
+    }
+    this.trackWorld.add(charge.mesh("Energy lanes",true));
+  }
+  private addJumpGates(){for(const [start,end] of this.trackLayout.gaps){for(const [progress,color] of [[start-.006,this.trackLayout.theme.accent],[end+.006,this.trackLayout.theme.rail]] as const){const f=frame(this.curve,progress,this.trackLayout),group=new THREE.Group();group.position.copy(f.center);group.quaternion.copy(f.quaternion);const bar=new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH,.08,.65),new THREE.MeshBasicMaterial({color,toneMapped:false}));bar.position.y=.04;group.add(bar);for(const side of [-1,1]){const beacon=new THREE.Mesh(new THREE.ConeGeometry(.16,.9,6),new THREE.MeshBasicMaterial({color,toneMapped:false}));beacon.position.set(side*(TRACK_WIDTH/2-.3),.48,0);group.add(beacon);}this.trackWorld.add(group);}}}
+  private addMagneticTunnels(){
+    for(const range of this.trackLayout.magnetic){
+      this.trackWorld.add(magneticTunnel(this.curve,this.trackLayout,range));
     }
   }
-  private addGate(){const f=frame(this.curve,0,this.trackLayout),group=new THREE.Group(),material=new THREE.MeshBasicMaterial({color:this.trackLayout.theme.rail,toneMapped:false});group.position.copy(f.center);group.quaternion.copy(f.quaternion);const top=new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH+2,.16,.16),material);top.position.y=4.7;group.add(top);for(const side of [-1,1]){const pillar=new THREE.Mesh(new THREE.BoxGeometry(.16,4.8,.16),material);pillar.position.set(side*(TRACK_WIDTH/2+.9),2.35,0);group.add(pillar);}this.trackWorld.add(group);}
+  private addGate(){
+    this.trackWorld.add(gantry(frame(this.curve,0,this.trackLayout),this.trackLayout));
+  }
   private addCity(){const towers=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x07131d,emissive:0x082b38,emissiveIntensity:.45,metalness:.68,roughness:.35}),260),matrix=new THREE.Matrix4(),color=new THREE.Color();for(let i=0;i<260;i++){const angle=i*2.399,radius=95+(i%23)*12,height=8+(i*13%19);matrix.compose(new THREE.Vector3(Math.cos(angle)*radius,height/2-8,Math.sin(angle)*radius),new THREE.Quaternion(),new THREE.Vector3(5+i%5,height,5+(i*3)%7));towers.setMatrixAt(i,matrix);color.setHex(i%9===0?0x114a5d:0x06121b);towers.setColorAt(i,color);}this.environmentWorld.add(towers);const floor=new THREE.Mesh(new THREE.CircleGeometry(520,72),new THREE.MeshBasicMaterial({color:this.trackLayout.theme.ground}));floor.rotation.x=-Math.PI/2;floor.position.y=-8.2;this.environmentWorld.add(floor);}
   private addAuroraRidge(){
     const ground=new THREE.Mesh(new THREE.CircleGeometry(1500,96),new THREE.MeshStandardMaterial({color:this.trackLayout.theme.ground,roughness:.95,metalness:.08}));ground.rotation.x=-Math.PI/2;ground.position.y=-240;this.environmentWorld.add(ground);
@@ -276,7 +251,7 @@ export class FZoneEngine{
     const basalt=new THREE.Mesh(new THREE.CircleGeometry(1750,96),new THREE.MeshStandardMaterial({color:this.trackLayout.theme.ground,roughness:.96,metalness:.12}));basalt.rotation.x=-Math.PI/2;basalt.position.y=-205;this.environmentWorld.add(basalt);
     const lavaMaterial=createLavaSurfaceMaterial(),lava=new THREE.Mesh(new THREE.CircleGeometry(570,72),lavaMaterial);lava.rotation.x=-Math.PI/2;lava.position.y=-201;this.environmentWorld.add(lava);
     for(const radius of [180,345,510]){const current=new THREE.Mesh(new THREE.TorusGeometry(radius,4.5,8,96),new THREE.MeshBasicMaterial({color:radius===345?0xffb33c:0xff5a1f,transparent:true,opacity:.7,toneMapped:false}));current.rotation.x=Math.PI/2;current.position.y=-198;this.environmentWorld.add(current);}
-    const craterWall=new THREE.Mesh(new THREE.TorusGeometry(625,72,10,88),new THREE.MeshStandardMaterial({color:0x281013,emissive:0x3a0b07,emissiveIntensity:.42,roughness:.88,flatShading:true}));craterWall.rotation.x=Math.PI/2;craterWall.position.y=-195;this.environmentWorld.add(craterWall);
+    const craterWall=new THREE.Mesh(new THREE.TorusGeometry(625,72,10,88),new THREE.MeshStandardMaterial({color:0x281013,emissive:0x3a0b07,emissiveIntensity:.42,roughness:.88,flatShading:true}));craterWall.rotation.x=Math.PI/2;craterWall.position.y=-260;this.environmentWorld.add(craterWall);
     const spireMaterial=new THREE.MeshStandardMaterial({color:0x180d13,emissive:0x2c0a0c,emissiveIntensity:.28,roughness:.9,flatShading:true});for(let index=0;index<38;index++){const angle=index/38*Math.PI*2+.11,radius=1180+(index%5)*58,height=90+(index*37%180),spire=new THREE.Mesh(new THREE.ConeGeometry(24+(index%4)*9,height,6),spireMaterial);spire.position.set(Math.cos(angle)*radius,-205+height/2,Math.sin(angle)*radius);spire.rotation.y=angle;this.environmentWorld.add(spire);}
     const platformMaterial=new THREE.MeshPhysicalMaterial({color:0x40363a,emissive:0x56120c,emissiveIntensity:.3,metalness:.84,roughness:.3});for(let index=0;index<14;index++){const progress=(.04+index*.071)%1,f=frame(this.curve,progress,this.trackLayout),side=index%2===0?-1:1,candidate=f.center.clone().addScaledVector(f.right,side*(82+(index%3)*14));candidate.y=Math.max(-155,candidate.y-28);if(!this.hasTrackClearance(candidate,20))continue;const platform=new THREE.Mesh(new THREE.CylinderGeometry(17,22,12,8),platformMaterial);platform.position.copy(candidate);this.environmentWorld.add(platform);const foundationHeight=candidate.y-6-(-205);if(foundationHeight>0){const foundation=new THREE.Mesh(new THREE.CylinderGeometry(11,16,foundationHeight,8),platformMaterial);foundation.position.set(candidate.x,-205+foundationHeight/2,candidate.z);this.environmentWorld.add(foundation);}const beacon=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.8,28,8),new THREE.MeshBasicMaterial({color:index%2?0xffa43a:0xff4a1f,toneMapped:false}));beacon.position.copy(candidate);beacon.position.y+=20;this.environmentWorld.add(beacon);}
     const furnaceLight=new THREE.PointLight(0xff4a1f,11,1500,1.4);furnaceLight.position.set(0,-40,0);this.environmentWorld.add(furnaceLight);
@@ -286,13 +261,18 @@ export class FZoneEngine{
   private addCloudlineMetro(){
     const cloudDeck=new THREE.Mesh(new THREE.CircleGeometry(1900,96),new THREE.MeshBasicMaterial({color:this.trackLayout.theme.ground,transparent:true,opacity:.88}));cloudDeck.rotation.x=-Math.PI/2;cloudDeck.position.y=105;this.environmentWorld.add(cloudDeck);
     const cloudMaterial=new THREE.MeshBasicMaterial({color:0xf1ffff,transparent:true,opacity:.34,depthWrite:false}),cloudGeometry=new THREE.SphereGeometry(1,10,7),clouds=new THREE.InstancedMesh(cloudGeometry,cloudMaterial,72),matrix=new THREE.Matrix4(),quaternion=new THREE.Quaternion();for(let index=0;index<72;index++){const angle=index*2.399,radius=340+(index%12)*105,x=Math.cos(angle)*radius,z=Math.sin(angle)*radius,y=105+(index%5)*11;matrix.compose(new THREE.Vector3(x,y,z),quaternion,new THREE.Vector3(75+(index%4)*25,12+(index%3)*6,42+(index%5)*14));clouds.setMatrixAt(index,matrix);}this.environmentWorld.add(clouds);
-    const towerMaterial=new THREE.MeshPhysicalMaterial({color:0x315a70,emissive:0x17445c,emissiveIntensity:.34,metalness:.82,roughness:.24,clearcoat:.45}),windowMaterial=new THREE.MeshBasicMaterial({color:0x9ff5ff,toneMapped:false});for(let index=0;index<28;index++){const angle=index/28*Math.PI*2,radius=150+(index%4)*55,height=80+(index*29%155),tower=new THREE.Mesh(new THREE.BoxGeometry(38+(index%3)*12,height,38+(index%4)*9),towerMaterial);tower.position.set(Math.cos(angle)*radius,105+height/2,Math.sin(angle)*radius);tower.rotation.y=-angle+.25;this.environmentWorld.add(tower);const crown=new THREE.Mesh(new THREE.BoxGeometry(30+(index%3)*10,2,30+(index%4)*8),windowMaterial);crown.position.set(tower.position.x,105+height+2,tower.position.z);crown.rotation.y=tower.rotation.y;this.environmentWorld.add(crown);}
-    const transitMaterial=new THREE.MeshBasicMaterial({color:0xff4fa3,toneMapped:false});for(let lane=0;lane<3;lane++){const points:Array<THREE.Vector3>=[];for(let index=0;index<=32;index++){const phase=index/32*Math.PI*2,radius=1040+lane*115;points.push(new THREE.Vector3(Math.cos(phase)*radius,310+lane*42+Math.sin(phase*3)*18,Math.sin(phase)*radius*.56));}this.environmentWorld.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,true,"centripetal"),96,.65,5,true),transitMaterial));}
-    const trafficGeometry=new THREE.BoxGeometry(12,3,4),trafficMaterial=new THREE.MeshBasicMaterial({color:0xff4fa3,toneMapped:false}),traffic=new THREE.InstancedMesh(trafficGeometry,trafficMaterial,34),trafficMatrix=new THREE.Matrix4(),trafficRotation=new THREE.Quaternion();for(let index=0;index<34;index++){const angle=index/34*Math.PI*2,radius=1080+(index%3)*115;trafficRotation.setFromEuler(new THREE.Euler(0,-angle,0));trafficMatrix.compose(new THREE.Vector3(Math.cos(angle)*radius,330+(index%4)*44,Math.sin(angle)*radius*.56),trafficRotation,new THREE.Vector3(1,1,1));traffic.setMatrixAt(index,trafficMatrix);}this.environmentWorld.add(traffic);
+    const towerMaterial=new THREE.MeshPhysicalMaterial({color:0x315a70,emissive:0x17445c,emissiveIntensity:.34,metalness:.82,roughness:.24,clearcoat:.45}),windowMaterial=new THREE.MeshBasicMaterial({color:0x9ff5ff,toneMapped:false});for(let index=0;index<28;index++){const angle=index/28*Math.PI*2,radius=150+(index%4)*55,height=80+(index*29%155),tower=new THREE.Mesh(new THREE.BoxGeometry(38+(index%3)*12,height,38+(index%4)*9),towerMaterial);tower.position.set(Math.cos(angle)*radius,105+height/2,Math.sin(angle)*radius);tower.rotation.y=-angle+.25;
+      if(!clearsRoad(this.curve,tower.position,new THREE.Vector3(32,height/2+5,33))){
+        tower.geometry.dispose();continue;
+      }
+      this.environmentWorld.add(tower);const crown=new THREE.Mesh(new THREE.BoxGeometry(30+(index%3)*10,2,30+(index%4)*8),windowMaterial);crown.position.set(tower.position.x,105+height+2,tower.position.z);crown.rotation.y=tower.rotation.y;this.environmentWorld.add(crown);}
+    const flightLevel=Math.max(...this.curve.getSpacedPoints(720).map(p=>p.y))+64;
+    const transitMaterial=new THREE.MeshBasicMaterial({color:0xff4fa3,toneMapped:false});for(let lane=0;lane<3;lane++){const points:Array<THREE.Vector3>=[];for(let index=0;index<=32;index++){const phase=index/32*Math.PI*2,radius=1040+lane*115;points.push(new THREE.Vector3(Math.cos(phase)*radius,flightLevel+lane*42+Math.sin(phase*3)*18,Math.sin(phase)*radius*.56));}this.environmentWorld.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,true,"centripetal"),96,.65,5,true),transitMaterial));}
+    const trafficGeometry=new THREE.BoxGeometry(12,3,4),trafficMaterial=new THREE.MeshBasicMaterial({color:0xff4fa3,toneMapped:false}),traffic=new THREE.InstancedMesh(trafficGeometry,trafficMaterial,34),trafficMatrix=new THREE.Matrix4(),trafficRotation=new THREE.Quaternion();for(let index=0;index<34;index++){const angle=index/34*Math.PI*2,radius=1080+(index%3)*115;trafficRotation.setFromEuler(new THREE.Euler(0,-angle,0));trafficMatrix.compose(new THREE.Vector3(Math.cos(angle)*radius,flightLevel+20+(index%4)*44,Math.sin(angle)*radius*.56),trafficRotation,new THREE.Vector3(1,1,1));traffic.setMatrixAt(index,trafficMatrix);}this.environmentWorld.add(traffic);
     const skySun=new THREE.Mesh(new THREE.SphereGeometry(72,28,18),new THREE.MeshBasicMaterial({color:0xfff1b0,toneMapped:false}));skySun.position.set(1450,900,1100);this.environmentWorld.add(skySun);
     const daylight=new THREE.DirectionalLight(0xfff6dc,3.2);daylight.position.set(-540,850,-260);this.environmentWorld.add(daylight);
   }
-  private hasTrackClearance(position:THREE.Vector3,radius:number){const clearance=TRACK_WIDTH/2+radius+12;for(let index=0;index<280;index++){const trackPoint=this.curve.getPointAt(index/280),dx=position.x-trackPoint.x,dz=position.z-trackPoint.z;if(dx*dx+dz*dz<clearance*clearance)return false;}return true;}
+  private hasTrackClearance(position:THREE.Vector3,radius:number){const clearance=TRACK_WIDTH/2+radius+12;for(let index=0;index<1440;index++){const trackPoint=this.curve.getPointAt(index/1440),dx=position.x-trackPoint.x,dz=position.z-trackPoint.z;if(dx*dx+dz*dz<clearance*clearance)return false;}return true;}
   private addStars(){const positions:number[]=[],aurora=this.trackLayout.theme.environment==="aurora-ridge",count=aurora?540:900;for(let i=0;i<count;i++){const radius=(aurora?420:180)+(i*43%(aurora?520:460)),angle=i*4.17,y=(aurora?210:35)+(i*29%(aurora?420:230));positions.push(Math.cos(angle)*radius,y,Math.sin(angle)*radius);}const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));this.environmentWorld.add(new THREE.Points(geometry,new THREE.PointsMaterial({color:aurora?0xe5fbff:0xbbefff,size:aurora?.75:.6,sizeAttenuation:true})));}
   private buildCockpit(){
     this.cockpit.remove(this.mapPanel,this.speedPanel,this.countdownPanel,this.pilotWheel.mount);this.cockpit.traverse(object=>{if(!(object instanceof THREE.Mesh))return;if(object instanceof THREE.InstancedMesh)object.dispose();object.geometry.dispose();const materials=Array.isArray(object.material)?object.material:[object.material];materials.forEach(material=>material.dispose());});this.cockpit.clear();
@@ -449,7 +429,8 @@ export class FZoneEngine{
       this.exterior.position.copy(this.ship.position);
       this.pilotCabin.add(this.exterior);
     }
-    this.exterior.quaternion.copy(this.ship.quaternion);
+    const attitude=laneOrientation(this.curve,this.trackLayout,this.distance/this.trackLength,this.lateral);
+    this.exterior.quaternion.copy(this.rig.quaternion).invert().multiply(attitude).multiply(this.ship.quaternion);
     this.exterior.visible=this.ship.visible;
     updatePropulsionTrail(this.exterior,this.speed,this.boosting,this.elapsed);
     if(this.enhanced){
@@ -465,7 +446,7 @@ export class FZoneEngine{
     const progress=((this.distance+18+this.speed*.05)/this.trackLength)%1;
     const ahead=frame(this.curve,progress,this.trackLayout);
     const target=ahead.center.clone().addScaledVector(ahead.right,this.lateral*.65).addScaledVector(ahead.up,1.1+gapLift(progress,this.trackLayout));
-    this.chase.update(this.rig.position,this.rig.quaternion,target,this.speed,this.boosting&&this.nitroLevel!=="off",dt);
+    this.chase.update(this.rig.position,attitude,target,this.speed,this.boosting&&this.nitroLevel!=="off",dt);
     // Hide only for the screen render; restore the cockpit state for XR transitions.
     const shipVisible=this.ship.visible,cockpitVisible=this.cockpit.visible;
     this.ship.visible=false;this.cockpit.visible=false;

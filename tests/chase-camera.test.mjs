@@ -25,7 +25,7 @@ test('banked turns and loops use the track orientation without changing input po
     const position=new THREE.Vector3(20,40,60),ahead=forward.clone().applyQuaternion(q).add(position);
     const before=q.clone();chase.update(position,q,ahead,100,false,0);
     const local=chase.camera.position.clone().sub(position).applyQuaternion(q.clone().invert());
-    assert.ok(local.z>9 && local.y>3);
+    assert.ok(local.z>=7 && local.z<9 && local.y>4.5);
     assert.ok(chase.camera.up.distanceTo(new THREE.Vector3(0,1,0).applyQuaternion(q))<1e-8);
     assert.deepEqual(q,before);
   }
@@ -43,4 +43,22 @@ test('screen updates leave the XR camera and calibrated origin untouched',()=>{
   const pose=head.matrix.clone(),offset=xr.root.position.clone();
   const chase=new ChaseCamera();for(let i=0;i<60;i++)chase.update(new THREE.Vector3(i,0,0),new THREE.Quaternion(),forward,160,true,1/60);
   assert.deepEqual(head.matrix,pose);assert.deepEqual(xr.root.position,offset);
+});
+
+test('full boost cannot pull the camera away as the craft advances',()=>{
+  for(const hz of [24,60,90]){
+    const chase=new ChaseCamera();
+    chase.camera.aspect=844/390;
+    for(let i=0;i<2*hz;i++){
+      const p=new THREE.Vector3(0,0,-160*i/hz);
+      chase.update(p,new THREE.Quaternion(),forward.clone().add(p),160,true,1/hz);
+      assert.ok(Math.abs(chase.camera.position.z-p.z-7.95)<1e-6);
+      assert.equal(chase.camera.position.y,4.65);
+      chase.camera.updateMatrixWorld(true);
+      for(const x of [-2,2]){
+        const screen=new THREE.Vector3(x,0,2.6).add(p).project(chase.camera);
+        assert.ok(screen.y>-.76&&screen.y<0 && Math.abs(screen.x)<.55);
+      }
+    }
+  }
 });

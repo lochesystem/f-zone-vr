@@ -1,3 +1,4 @@
+import {sections,fascia} from "./ribbon.ts";
 import * as THREE from "three";
 import type { TrackLayout } from "./track-data";
 
@@ -7,10 +8,18 @@ const WIDTH=48;
 
 /** Reject scenery whose bounds overlap any drivable ribbon, including lower crossings. */
 export function clearsRoad(curve:THREE.CatmullRomCurve3,position:THREE.Vector3,half:THREE.Vector3,verticalPadding=7,ownProgress?:number){
-  for(let i=0;i<720;i++){
-    if(ownProgress!==undefined){const delta=Math.abs(i/720-ownProgress);if(Math.min(delta,1-delta)<.035)continue;}
-    const p=curve.getPointAt(i/720);
-    if(p.y>=position.y-half.y-verticalPadding&&p.y<=position.y+half.y+verticalPadding&&Math.hypot(p.x-position.x,p.z-position.z)<WIDTH/2+Math.hypot(half.x,half.z)+5)return false;
+  const length=curve.getLength();
+  const samples=Math.ceil(length/4);
+  const radius=WIDTH/2+Math.hypot(half.x,half.z)+8;
+  for(let i=0;i<samples;i++){
+    if(ownProgress!==undefined){
+      const delta=Math.abs(i/samples-ownProgress);
+      if(Math.min(delta,1-delta)*length<43)continue;
+    }
+    const p=curve.getPointAt(i/samples);
+    // Include banked shoulders, tunnel crown and camera, not just the centreline.
+    if(Math.abs(p.y-position.y)>half.y+verticalPadding+31)continue;
+    if((p.x-position.x)**2+(p.z-position.z)**2<radius*radius)return false;
   }
   return true;
 }
@@ -43,45 +52,20 @@ function surfaceTexture(facade=false){
 export function createDuskRoadMaterial(){return new THREE.MeshStandardMaterial({vertexColors:true,map:surfaceTexture(),metalness:.25,roughness:.78,side:THREE.DoubleSide});}
 
 /** Decorative geometry only; the source spline and gameplay collision rules are untouched. */
-export function createDuskSection(curve:THREE.CatmullRomCurve3,layout:TrackLayout,roadFrame:(p:number)=>RoadFrame){
-  const root=new THREE.Group();root.name="Helix Dusk · visual demonstration";
-  const hull:number[]=[],trim:number[]=[],edge:number[]=[],arrows:THREE.Matrix4[]=[],joints:THREE.Matrix4[]=[],columns:THREE.Matrix4[]=[],columnProgress:number[]=[];
-  const addQuad=(out:number[],a:THREE.Vector3,b:THREE.Vector3,c:THREE.Vector3,d:THREE.Vector3)=>out.push(...a.toArray(),...b.toArray(),...c.toArray(),...a.toArray(),...c.toArray(),...d.toArray());
-  const [start,end]=[0,1],steps=720;
-  for(let i=0;i<steps;i++){
-    const p=start+(end-start)*i/steps,q=start+(end-start)*(i+1)/steps;
-    if(layout.gaps.some(([a,b])=>(p>=a&&p<=b)||(q>=a&&q<=b)))continue;
-    const a=roadFrame(p),b=roadFrame(q);
-    for(const side of [-1,1]){
-      const at=(f:RoadFrame,y:number)=>f.center.clone().addScaledVector(f.right,side*(WIDTH/2+.15)).addScaledVector(f.up,y);
-      addQuad(hull,at(a,-.08),at(b,-.08),at(b,-3.2),at(a,-3.2));
-      // Light strip stays outside the racing surface and does not close open edges.
-      addQuad(trim,at(a,-.18),at(b,-.18),at(b,-.34),at(a,-.34));
-      const stripe=(f:RoadFrame,inset:number)=>f.center.clone().addScaledVector(f.right,side*(WIDTH/2-inset)).addScaledVector(f.up,-.045);
-      addQuad(edge,stripe(a,.8),stripe(b,.8),stripe(b,1.05),stripe(a,1.05));
-    }
-    const corner=(f:RoadFrame,side:number)=>f.center.clone().addScaledVector(f.right,side*WIDTH/2).addScaledVector(f.up,-3.2);
-    addQuad(hull,corner(a,-1),corner(a,1),corner(b,1),corner(b,-1));
-    if(i%12===0)joints.push(new THREE.Matrix4().compose(a.center.clone().addScaledVector(a.up,.006),a.quaternion,new THREE.Vector3(WIDTH-.8,.012,.12)));
-    if(i%18===0){
-      for(const side of [-1,1])arrows.push(new THREE.Matrix4().compose(a.center.clone().addScaledVector(a.right,side*15).addScaledVector(a.up,-.035),a.quaternion,new THREE.Vector3(1,1,1)));
-    }
-    if(i%36===0){
-      const top=a.center.clone().addScaledVector(a.up,-3.5),height=top.y+8,center=top.clone().setY((top.y-8)/2),half=new THREE.Vector3(2,height/2,2);
-      if(height>0&&clearsRoad(curve,center,half,.6,p)){columns.push(new THREE.Matrix4().compose(center,new THREE.Quaternion(),half.clone().multiplyScalar(2)));columnProgress.push(p);}
+export function createDuskSection(curve:THREE.CatmullRomCurve3,layout:TrackLayout,roadFrame:(p:number)=>RoadFrame,rows=sections(curve,layout,roadFrame)){
+  const root=new THREE.Group();
+  const columns:THREE.Matrix4[]=[],columnProgress:number[]=[];
+  root.add(fascia(rows,"Segmented titanium fascia",0x5c6871));
+  for(let i=0;i<20;i++){
+    const p=i/20,a=roadFrame(p);
+    if(a.up.y<.89||layout.gaps.some(([start,end])=>p>=start-.003&&p<=end+.003))continue;
+    const top=a.center.clone().addScaledVector(a.up,-2.7),height=top.y-CITY_GROUND_Y;
+    const center=top.clone().setY(CITY_GROUND_Y+height/2),half=new THREE.Vector3(2,height/2,2);
+    if(height>0&&clearsRoad(curve,center,half,.6,p)){
+      columns.push(new THREE.Matrix4().compose(center,new THREE.Quaternion(),half.clone().multiplyScalar(2)));
+      columnProgress.push(p);
     }
   }
-  for(const [name,data,color,emissive] of [["Segmented titanium fascia",hull,0x5c6871,0x000000],["Cyan edge inlay",trim,0x8fe3ed,0x28606c],["Deck edge paint",edge,0xa9eef2,0x316971]] as const){
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.Float32BufferAttribute(data,3));geometry.computeVertexNormals();
-    const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,emissive,metalness:.55,roughness:.52,side:THREE.DoubleSide}));mesh.name=name;root.add(mesh);
-  }
-  const arrowGeometry=new THREE.BufferGeometry(),arrowPoints:number[]=[];
-  for(const side of [-1,1]){
-    for(const [x,z] of [[-2,1.5],[0,-1.5],[-1.1,1.5],[-1.1,1.5],[0,-1.5],[0,-.3]])arrowPoints.push(x*side,0,z);
-  }
-  arrowGeometry.setAttribute("position",new THREE.Float32BufferAttribute(arrowPoints,3));arrowGeometry.computeVertexNormals();
-  root.add(instances("Racing direction chevrons",arrowGeometry,new THREE.MeshBasicMaterial({color:0xe0e5dc,side:THREE.DoubleSide}),arrows));
-  root.add(instances("Deck expansion joints",new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x263a43,roughness:.8}),joints));
   root.add(instances("Safe structural piers",new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x667078,metalness:.35,roughness:.65}),columns));
   root.getObjectByName("Safe structural piers")!.userData.progress=columnProgress;
   return root;
@@ -159,7 +143,7 @@ export function createDuskCity(curve:THREE.CatmullRomCurve3){
     const angle=i*2.399963,radius=520+(i%13)*28,height=110+(i*37%240),width=16+i%5*5;
     const x=Math.floor(Math.cos(angle)*radius/80)*80+40,z=Math.floor(Math.sin(angle)*radius/80)*80+40,key=`${x},${z}`;if(occupied.has(key))continue;occupied.add(key);
     const center=new THREE.Vector3(x,height/2-18,z),half=new THREE.Vector3(width/2,height/2,width/2);
-    if(!clearsRoad(curve,center,half))continue;
+    if(!clearsRoad(curve,center,new THREE.Vector3(width/2+1,height/2+height*.18+28,width/2+1)))continue;
     buildings.push(new THREE.Matrix4().compose(center,new THREE.Quaternion(),half.clone().multiplyScalar(2)));
     const base=center.clone().setY(CITY_GROUND_Y+3);
     foundations.push(new THREE.Matrix4().compose(base,new THREE.Quaternion(),new THREE.Vector3(width+8,6,width+8)));
