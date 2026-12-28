@@ -13,6 +13,7 @@ import { VRQualityController,type VRQualityId } from "./vr-quality";
 import { VrOrigin } from "./vr-origin";
 import { createAstraCabin,mountAstraDisplay } from "./astra-cabin";
 import { drawAstraInstruments } from "./astra-instruments";
+import { attachHull, spinTurbines } from "./fleet";
 import { attachPulseModel } from "./pulse-model";
 import { attachAstraModel } from "./astra-model";
 import { collisionRetention,menuCardLayout,menuHit,steerShip,sweptHit } from "./race-systems";
@@ -109,13 +110,16 @@ export function createRacer(spec:ShipSpec,variant=0,cockpit=false){
     propulsionTrail.add(jet);
   });propulsionTrail.visible=true;root.userData.propulsionTrail=propulsionTrail;root.add(propulsionTrail);
   const hoverGlow=new THREE.Mesh(new THREE.CircleGeometry(1.3,32),new THREE.MeshBasicMaterial({color:accent,transparent:true,opacity:.13,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));hoverGlow.rotation.x=-Math.PI/2;hoverGlow.scale.set(1.45,2.2,1);hoverGlow.position.y=-.08;root.add(hoverGlow);
-  if(variant===0){root.addEventListener("removed",()=>{root.userData.disposed=true;});attachAstraModel(root,cockpit);}
-  if(variant===3){root.addEventListener("removed",()=>{root.userData.disposed=true;});attachPulseModel(root,cockpit);}
+  if(new URLSearchParams(location.search).get("fleet")!=="classic"){
+    void attachHull(root,spec.id,cockpit,propulsionTrail);
+  }else if(variant===0){root.addEventListener("removed",()=>{root.userData.disposed=true;});attachAstraModel(root,cockpit);}
+  else if(variant===3){root.addEventListener("removed",()=>{root.userData.disposed=true;});attachPulseModel(root,cockpit);}
   return root;
 }
 
 export function updatePropulsionTrail(root:THREE.Object3D,speed:number,nitro:boolean,time:number){
   let trail=root.userData.propulsionTrail as THREE.Group|undefined;if(!trail){const nested=root.getObjectByName("propulsion-trail");if(nested instanceof THREE.Group){trail=nested;root.userData.propulsionTrail=trail;}}if(!trail)return;
+  spinTurbines(trail,time);
   trail.visible=root.visible&&speed>7;const speedFactor=clamp(speed/126,0,1.25),nitroStretch=nitro?2.35:1,bodyPulse=1+Math.sin(time*23)*.055;
   trail.children.forEach((jet,index)=>{
     const radius=jet.userData.radius??.28,jetPhase=jet.userData.phase??index,flowSpeed=nitro?2.75:1.55;jet.scale.set(bodyPulse,bodyPulse,1);

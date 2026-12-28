@@ -11,8 +11,7 @@ Jogo original de corrida antigravitacional para navegador e Meta Quest 3. Pilote
 - Corrida em navegador desktop e WebXR no Meta Quest 3.
 - Sessão VR contínua com menus espaciais e ponteiros dos dois controles.
 - Cinco naves com atributos, silhuetas e cockpits próprios.
-- Astra V9 com modelo GLB do Tripo no hangar e corrida, cabine panorâmica adaptada sem bancada e alinhamento inicial do assento VR. [Detalhes e limitações](docs/ASTRA-GLB.md).
-- Pulse Wraith com GLB próprio, motores laterais, cabine violeta com instrumentos físicos e rastros alinhados. [Integração e validação](docs/PULSE-GLB.md).
+- Cinco modelos GLB com turbinas animadas no hangar, na corrida e nos rivais. O cockpit em VR mantém a câmera e os instrumentos independentes do casco.
 - Cinco circuitos longos, com quatro voltas, saltos, elevação e setores magnéticos.
 - Seleção de pista com turntable 3D produzido pela geometria real do percurso, inclusive no VR.
 - Modos História, Arcade e Cup; a História percorre as cinco pistas em ordem até Cloudline Metro e VS está planejado.
@@ -119,7 +118,9 @@ Todo merge em `main` executa `.github/workflows/pages.yml` e atualiza o GitHub P
 
 Direção com ângulo relativo ao traçado, inércia e contravolante; resistência reduz perda de velocidade e deslocamento em colisões. Rivais também podem perder vidas por queda. Tiros VR verificam o segmento percorrido entre quadros. Menus VR usam áreas clicáveis compatíveis com os cartões visuais, incluindo as cinco pistas e opções de mão dominante.
 
-Referências para os novos modelos: [cinco naves em três vistas](assets/concepts/ships-v1/README.md). Astra V9 e Pulse Wraith já usam GLBs; as demais continuam procedurais até a importação.
+Referências para os novos modelos: [cinco naves em três vistas](assets/concepts/ships-v1/README.md). Cada nave carrega `public/models/<id>.glb` com Y para cima e frente em −Z. A forma procedural fica disponível durante o carregamento ou em caso de falha.
+
+Para comparar, abra a [frota anterior](https://lochesystem.github.io/f-zone-vr/?fleet=classic), com os modelos antigos da [Astra](docs/ASTRA-GLB.md) e da [Pulse](docs/PULSE-GLB.md) e as outras três naves procedurais. O parâmetro é independente da opção de cenário e vale apenas para o endereço aberto.
 
 ## Jogar sem headset
 
